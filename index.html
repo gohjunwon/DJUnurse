@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>사색과 기록 | Focus & Nourish 노트북 루틴 플래너</title>
+  <title>대전대 간호 26</title>
   <meta name="description" content="원형 공부 타이머, 자연의 소리 믹서, 음식 영양 DB 식단 기록, 달력 리포트를 한곳에서." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235F7A61'/%3E%3Cpath d='M10 22c0-8 5-12 13-12-1 8-5 13-13 12z' fill='white'/%3E%3C/svg%3E" />
   <!-- Pretendard Font -->
@@ -72,8 +72,8 @@
             <span>노트북 전용 개인 루틴 공간</span>
           </div>
           <h1 class="text-3xl font-bold tracking-tight leading-snug mb-3">
-            사색과 기록<br/>
-            <span class="text-sage-100 font-normal text-xl">Focus &amp; Nourish</span>
+            대전대 간호 26<br/>
+            <span class="text-sage-100 font-normal text-xl">공부 · 식단 루틴 플래너</span>
           </h1>
           <p class="text-sage-100/90 text-sm leading-relaxed mt-4">
             눈이 편안한 소프트 아이보리 공간에서<br/>
@@ -199,7 +199,7 @@
             <i data-lucide="leaf" class="w-5 h-5"></i>
           </div>
           <div>
-            <span class="font-bold text-base tracking-tight text-sage-900 block leading-none">사색과 기록</span>
+            <span class="font-bold text-base tracking-tight text-sage-900 block leading-none">대전대 간호 26</span>
             <p id="header-today-date" class="text-[11px] text-[#5A695D] mt-1"></p>
           </div>
         </div>
@@ -695,7 +695,7 @@
         <div class="flex items-center gap-3">
           <div class="w-9 h-9 rounded-xl bg-sage-800 text-white flex items-center justify-center shadow-sm"><i data-lucide="shield" class="w-5 h-5"></i></div>
           <div>
-            <span class="font-bold text-base tracking-tight text-sage-900 block leading-none">사색과 기록 · 관리자</span>
+            <span class="font-bold text-base tracking-tight text-sage-900 block leading-none">대전대 간호 26 · 관리자</span>
             <p id="admin-updated-at" class="text-[11px] text-[#5A695D] mt-1">최근 3개월 기록만 표시</p>
           </div>
         </div>
@@ -1732,7 +1732,7 @@
       const rows = [['아이디', '가입일', '마지막 로그인', '로그인 횟수', '최근 기기', '기록한 날', '하루 평균 공부(분)', '하루 평균 칼로리(kcal)']];
       adminState.rows.forEach(r => rows.push([r.id, r.createdAt ? formatDateStr(new Date(r.createdAt)) : '', fmtDateTime(r.lastLoginAt), r.loginCount, r.device, r.days, Math.round(r.avgStudySec / 60), r.avgCal]));
       const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `사색과기록_관리자_사용자요약_${getTodayStr()}.csv`);
+      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `대전대간호26_관리자_사용자요약_${getTodayStr()}.csv`);
     }
 
     function buildDemoData() {
@@ -1820,7 +1820,7 @@
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       switchAuthMode('login');
-      document.title = '사색과 기록 | Focus & Nourish 노트북 루틴 플래너';
+      document.title = '대전대 간호 26';
       document.getElementById('login-id').value = '';
       document.getElementById('login-pw').value = '';
       showToast('로그아웃되었습니다.');
@@ -2488,7 +2488,7 @@
       const formatted = formatClockHMS(shownSec);
       document.getElementById('main-timer-display').textContent = formatted;
       document.getElementById('zen-timer-display').textContent = formatted;
-      document.title = timerState.isRunning ? `${formatted} · 사색과 기록` : '사색과 기록 | Focus & Nourish 노트북 루틴 플래너';
+      document.title = timerState.isRunning ? `${formatted} · 대전대 간호 26` : '대전대 간호 26';
 
       let ratio = 0;
       if (timerState.mode === 'stopwatch') {
@@ -3363,14 +3363,14 @@
         rows.push(['식단', m.date, m.time || '', `[${m.type}] ${m.name}`, '', m.calories, m.carb, m.protein, m.fat, `${m.emoji} ${m.conditionLabel}`, mealItemsText(m)]);
       });
       const csv = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `사색과기록_${safeFileName(currentUser.id)}_${getTodayStr()}.csv`);
+      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `대전대간호26_${safeFileName(currentUser.id)}_${getTodayStr()}.csv`);
       showToast('엑셀(CSV) 파일이 다운로드되었습니다.');
     }
 
     function exportDataJSON() {
       if (!currentUser) return;
       const payload = { app: 'focus-nourish', version: 3, exportedAt: new Date().toISOString(), userId: currentUser.id, data: currentUser.data };
-      downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `사색과기록_백업_${safeFileName(currentUser.id)}_${getTodayStr()}.json`);
+      downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `대전대간호26_백업_${safeFileName(currentUser.id)}_${getTodayStr()}.json`);
       showToast('전체 데이터 JSON 백업이 다운로드되었습니다.');
     }
 
