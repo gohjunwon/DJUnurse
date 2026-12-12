@@ -1,0 +1,1 @@
+window.SOUND_FILES={"white": "sounds/white.mp3", "forest": "sounds/forest.mp3", "water": "sounds/water.mp3", "fire": "sounds/fire.mp3"};

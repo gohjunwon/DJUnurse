@@ -1,0 +1,3177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>사색과 기록 | Focus & Nourish 노트북 루틴 플래너</title>
+  <meta name="description" content="원형 공부 타이머, 자연의 소리 믹서, 음식 영양 DB 식단 기록, 달력 리포트를 한곳에서." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235F7A61'/%3E%3Cpath d='M10 22c0-8 5-12 13-12-1 8-5 13-13 12z' fill='white'/%3E%3C/svg%3E" />
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- 빌드된 Tailwind CSS (CDN 미사용) -->
+  <link rel="stylesheet" href="assets/app.css" />
+  <!-- 라이브러리 (저장소 안에 포함) -->
+  <script src="vendor/lucide.min.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <!-- 제공 데이터 -->
+  <script src="sounds.js"></script>
+  <script src="foods.js" defer></script>
+  <!-- 다른 기기 동기화 설정 (Firebase). 비어 있으면 이 브라우저에만 저장 -->
+  <script src="firebase-config.js"></script>
+  <script type="module">
+    // 같은 아이디·비밀번호로 여러 기기에서 쓰기 위한 클라우드 연결 (Firebase 인증 + Firestore)
+    if (!window.cloudSync) {
+      const cfg = window.FIREBASE_CONFIG;
+      const state = { enabled: false, ready: Promise.resolve(false), api: null };
+      window.cloudSync = state;
+      if (cfg && cfg.apiKey && cfg.projectId) {
+        state.ready = (async () => {
+          const V = '11.6.1';
+          const [appMod, authMod, fsMod] = await Promise.all([
+            import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
+            import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
+            import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`)
+          ]);
+          const app = appMod.initializeApp(cfg);
+          const auth = authMod.getAuth(app);
+          await authMod.setPersistence(auth, authMod.browserLocalPersistence);
+          const db = fsMod.getFirestore(app);
+          await auth.authStateReady();
+          state.api = {
+            async register(email, pw) { return (await authMod.createUserWithEmailAndPassword(auth, email, pw)).user.uid; },
+            async signIn(email, pw) { return (await authMod.signInWithEmailAndPassword(auth, email, pw)).user.uid; },
+            async signOut() { await authMod.signOut(auth); },
+            current() { const u = auth.currentUser; return u ? { uid: u.uid, email: u.email } : null; },
+            async load(uid) { const s = await fsMod.getDoc(fsMod.doc(db, 'users', uid)); return s.exists() ? s.data() : null; },
+            async save(uid, obj) { await fsMod.setDoc(fsMod.doc(db, 'users', uid), obj); }
+          };
+          state.enabled = true;
+          return true;
+        })().catch(err => { console.warn('클라우드 연결 실패:', err); state.enabled = false; return false; });
+      }
+    }
+  </script>
+</head>
+<body class="min-h-screen flex flex-col bg-ivory-bg text-sage-900 font-sans selection:bg-sage-200 selection:text-sage-900">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 1. AUTHENTICATION SCREEN                                              -->
+  <!-- ===================================================================== -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-6 bg-ivory-bg">
+    <div class="w-full max-w-4xl bg-ivory-card rounded-3xl border border-ivory-border shadow-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
+
+      <!-- Left Branding Panel -->
+      <div class="md:col-span-5 bg-sage-500 text-white p-8 md:p-10 flex flex-col justify-between relative overflow-hidden">
+        <div class="relative z-10">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium mb-6 backdrop-blur-sm">
+            <i data-lucide="leaf" class="w-3.5 h-3.5"></i>
+            <span>노트북 전용 개인 루틴 공간</span>
+          </div>
+          <h1 class="text-3xl font-bold tracking-tight leading-snug mb-3">
+            사색과 기록<br/>
+            <span class="text-sage-100 font-normal text-xl">Focus &amp; Nourish</span>
+          </h1>
+          <p class="text-sage-100/90 text-sm leading-relaxed mt-4">
+            눈이 편안한 소프트 아이보리 공간에서<br/>
+            원형 타이머와 자연의 소리로 깊이 몰입하고,<br/>
+            음식 영양 DB로 식사를 기록하세요.
+          </p>
+        </div>
+
+        <div class="relative z-10 space-y-3 mt-10 text-xs text-sage-100">
+          <div class="flex items-center gap-2.5">
+            <div class="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center"><i data-lucide="disc" class="w-3.5 h-3.5"></i></div>
+            <span>원형 프로그레스 타이머 &amp; 나만 들리는 작은 알람</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <div class="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center"><i data-lucide="volume-2" class="w-3.5 h-3.5"></i></div>
+            <span>화이트노이즈·숲·물·장작 실제 녹음 소리 믹싱</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <div class="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center"><i data-lucide="database" class="w-3.5 h-3.5"></i></div>
+            <span id="auth-food-count-text">음식 영양성분 DB 검색으로 칼로리·탄단지 계산</span>
+          </div>
+        </div>
+
+        <div class="absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-sage-600/50 pointer-events-none"></div>
+        <div class="absolute top-12 -right-10 w-32 h-32 rounded-full bg-sage-400/20 pointer-events-none"></div>
+      </div>
+
+      <!-- Right Form Panel -->
+      <div class="md:col-span-7 p-8 md:p-10 flex flex-col justify-center bg-ivory-card">
+        <div class="flex items-center justify-between gap-3 mb-6">
+          <div class="flex gap-2 p-1 bg-ivory-bg rounded-xl border border-ivory-border w-fit">
+            <button id="tab-login-btn" type="button" onclick="switchAuthMode('login')" class="px-5 py-2 rounded-lg text-sm font-semibold bg-white text-sage-900 shadow-sm transition">
+              로그인
+            </button>
+            <button id="tab-register-btn" type="button" onclick="switchAuthMode('register')" class="px-5 py-2 rounded-lg text-sm font-medium text-[#5A695D] hover:text-sage-900 transition">
+              회원가입
+            </button>
+          </div>
+          <span id="auth-storage-badge" class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-sage-100 text-sage-700 text-right">
+            이 브라우저에 저장
+          </span>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <label for="login-id" class="block text-xs font-semibold text-sage-700 mb-1.5">개인 아이디 (ID)</label>
+            <div class="relative">
+              <i data-lucide="user" class="w-4 h-4 text-sage-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="login-id" required autocomplete="username" placeholder="아이디를 입력하세요"
+                class="w-full pl-10 pr-4 py-2.5 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white transition" />
+            </div>
+          </div>
+          <div>
+            <label for="login-pw" class="block text-xs font-semibold text-sage-700 mb-1.5">비밀번호 (Password)</label>
+            <div class="relative">
+              <i data-lucide="lock" class="w-4 h-4 text-sage-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="password" id="login-pw" required autocomplete="current-password" placeholder="비밀번호를 입력하세요"
+                class="w-full pl-10 pr-4 py-2.5 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white transition" />
+            </div>
+          </div>
+          <p id="auth-error-msg" class="text-xs text-red-600 font-medium hidden"></p>
+          <button type="submit" class="w-full py-3 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <span>내 공간으로 입장하기</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="register-form" onsubmit="handleRegister(event)" class="space-y-3.5 hidden">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="reg-id" class="block text-xs font-semibold text-sage-700 mb-1">사용할 아이디</label>
+              <input type="text" id="reg-id" required maxlength="30" autocomplete="username" placeholder="예: my_study01"
+                class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
+            </div>
+            <div>
+              <label for="reg-pw" class="block text-xs font-semibold text-sage-700 mb-1">비밀번호 (6자 이상)</label>
+              <input type="password" id="reg-pw" required minlength="6" autocomplete="new-password" placeholder="비밀번호 설정"
+                class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="reg-study-goal" class="block text-xs font-semibold text-sage-700 mb-1">일일 목표 공부시간 (시간)</label>
+              <input type="number" id="reg-study-goal" value="6" min="0.5" max="18" step="0.5" required
+                class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
+            </div>
+            <div>
+              <label for="reg-cal-goal" class="block text-xs font-semibold text-sage-700 mb-1">일일 목표 칼로리 (kcal)</label>
+              <input type="number" id="reg-cal-goal" value="2000" min="800" max="5000" step="50" required
+                class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
+            </div>
+          </div>
+          <p id="reg-error-msg" class="text-xs text-red-600 font-medium hidden"></p>
+          <button type="submit" class="w-full py-3 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-sm shadow-sm transition">
+            회원가입 완료 및 자동 로그인
+          </button>
+          <p id="reg-storage-note" class="text-[11px] text-[#5A695D] leading-relaxed">기록은 지금 쓰는 브라우저에 저장됩니다. 다른 기기로 옮길 때는 ‘목표 · 백업’의 JSON 백업/불러오기를 쓰세요.</p>
+        </form>
+
+        <!-- Sample Account Login -->
+        <div class="mt-6 pt-5 border-t border-ivory-border">
+          <button type="button" onclick="loginWithDemoAccount()" class="w-full py-2.5 px-4 bg-sage-50 hover:bg-sage-100 text-sage-700 border border-sage-200 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-sage-500"></i>
+            <span>샘플 계정으로 바로 체험하기 (최근 2주치 공부·식단 기록 포함)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. MAIN APPLICATION SHELL                                             -->
+  <!-- ===================================================================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+
+    <header class="sticky top-0 z-30 bg-ivory-card/95 backdrop-blur-md border-b border-ivory-border px-4 lg:px-6 py-3">
+      <div class="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-3">
+
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-sage-500 text-white flex items-center justify-center shadow-sm">
+            <i data-lucide="leaf" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <span class="font-bold text-base tracking-tight text-sage-900 block leading-none">사색과 기록</span>
+            <p id="header-today-date" class="text-[11px] text-[#5A695D] mt-1"></p>
+          </div>
+        </div>
+
+        <nav class="flex items-center gap-1.5 bg-ivory-bg p-1.5 rounded-2xl border border-ivory-border order-3 lg:order-none w-full lg:w-auto overflow-x-auto">
+          <button type="button" onclick="switchMainTab('timer')" data-tab="timer" class="nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white text-sage-900 shadow-sm transition whitespace-nowrap">
+            <i data-lucide="timer" class="w-4 h-4 text-sage-500"></i>
+            <span>1. 공부 타이머 &amp; 사운드</span>
+            <span id="nav-timer-indicator" class="hidden w-2 h-2 rounded-full bg-sage-500 animate-pulse"></span>
+          </button>
+          <button type="button" onclick="switchMainTab('meal')" data-tab="meal" class="nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-[#5A695D] hover:text-sage-900 transition whitespace-nowrap">
+            <i data-lucide="utensils" class="w-4 h-4"></i>
+            <span>2. 식사량 &amp; 영양 기록</span>
+          </button>
+          <button type="button" onclick="switchMainTab('calendar')" data-tab="calendar" class="nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-[#5A695D] hover:text-sage-900 transition whitespace-nowrap">
+            <i data-lucide="calendar-days" class="w-4 h-4"></i>
+            <span>3. 달력 &amp; 데이터 리포트</span>
+          </button>
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <button type="button" id="sync-badge" onclick="pullFromCloud(true)" title="지금 동기화" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition"></button>
+          <span id="header-user-badge" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-sage-100 text-sage-800 border border-sage-200/70 max-w-[160px] truncate">사용자</span>
+          <button type="button" onclick="openSettingsModal()" title="목표 설정 및 백업" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory-bg hover:bg-sage-100 text-sage-800 border border-ivory-border text-xs font-semibold transition">
+            <i data-lucide="cloud-download" class="w-3.5 h-3.5 text-sage-600"></i>
+            <span class="hidden xl:inline">목표 · 백업</span>
+          </button>
+          <button type="button" onclick="handleLogout()" title="로그아웃" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory-bg hover:bg-red-50 text-[#5A695D] hover:text-red-600 border border-ivory-border text-xs font-medium transition">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            <span class="hidden lg:inline">로그아웃</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-[1360px] w-full mx-auto p-4 lg:p-6">
+
+      <!-- =================================================================== -->
+      <!-- TAB 1: CIRCULAR STUDY TIMER & SOUND MIXER                           -->
+      <!-- =================================================================== -->
+      <section id="view-timer" class="tab-view animate-fade-in">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+          <div class="lg:col-span-6 bg-ivory-card rounded-3xl border border-ivory-border p-7 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+                <div class="flex items-center gap-1 bg-ivory-bg p-1 rounded-xl border border-ivory-border text-xs">
+                  <button type="button" onclick="setTimerMode('stopwatch')" class="timer-mode-pill whitespace-nowrap px-2.5 sm:px-3.5 py-1.5 rounded-lg font-semibold bg-white text-sage-900 shadow-sm transition" data-mode="stopwatch">일반 스톱워치</button>
+                  <button type="button" onclick="setTimerMode('pomodoro')" class="timer-mode-pill whitespace-nowrap px-2.5 sm:px-3.5 py-1.5 rounded-lg font-medium text-[#5A695D] hover:text-sage-900 transition" data-mode="pomodoro">뽀모도로 (50·10)</button>
+                  <button type="button" onclick="setTimerMode('countdown')" class="timer-mode-pill whitespace-nowrap px-2.5 sm:px-3.5 py-1.5 rounded-lg font-medium text-[#5A695D] hover:text-sage-900 transition" data-mode="countdown">목표 타이머</button>
+                </div>
+
+                <button type="button" onclick="openZenFocusOverlay()" class="px-3.5 py-1.5 rounded-xl bg-sage-50 hover:bg-sage-100 text-sage-700 border border-sage-200 text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                  <span>원형 집중 모드</span>
+                </button>
+              </div>
+
+              <div id="countdown-options-bar" class="hidden mb-5 p-3 rounded-2xl bg-ivory-bg border border-ivory-border flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-sage-700">목표 시간 선택:</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="setCountdownMinutes(25)" class="px-2.5 py-1 rounded-lg bg-white border border-ivory-border hover:border-sage-500 text-xs font-semibold text-sage-800 transition">25분</button>
+                  <button type="button" onclick="setCountdownMinutes(50)" class="px-2.5 py-1 rounded-lg bg-white border border-ivory-border hover:border-sage-500 text-xs font-semibold text-sage-800 transition">50분</button>
+                  <button type="button" onclick="setCountdownMinutes(90)" class="px-2.5 py-1 rounded-lg bg-white border border-ivory-border hover:border-sage-500 text-xs font-semibold text-sage-800 transition">90분</button>
+                  <div class="flex items-center gap-1 ml-1">
+                    <input type="number" id="custom-countdown-min" min="1" max="360" value="45" onchange="setCountdownMinutes(this.value)" aria-label="직접 입력(분)"
+                      class="w-16 px-2 py-1 rounded-lg bg-white border border-ivory-border text-xs text-center font-bold text-sage-900 focus:outline-none focus:border-sage-500" />
+                    <span class="text-xs text-[#5A695D]">분</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mb-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <span class="text-xs font-semibold text-[#5A695D]">공부 과목 / 카테고리</span>
+                  <form class="flex items-center gap-1" onsubmit="event.preventDefault(); addSubjectTag();">
+                    <input type="text" id="new-subject-input" maxlength="20" placeholder="새 과목 추가" class="w-28 px-2.5 py-1 text-xs bg-ivory-bg border border-ivory-border rounded-lg focus:outline-none focus:border-sage-500" />
+                    <button type="submit" class="px-2.5 py-1 bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold rounded-lg transition">추가</button>
+                  </form>
+                </div>
+                <div id="timer-subject-tags" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+
+            <div class="my-4 flex flex-col items-center justify-center">
+              <div class="relative w-[280px] h-[280px] sm:w-[300px] sm:h-[300px] flex items-center justify-center select-none">
+                <svg class="w-full h-full -rotate-90" viewBox="0 0 300 300" aria-hidden="true">
+                  <circle cx="150" cy="150" r="142" fill="none" stroke="#EDF2ED" stroke-width="1" />
+                  <circle cx="150" cy="150" r="130" fill="none" stroke="#E2E8E2" stroke-width="11" />
+                  <circle id="timer-progress-arc" cx="150" cy="150" r="130" fill="none" stroke="#5F7A61" stroke-width="11"
+                    stroke-linecap="round" stroke-dasharray="816.814" stroke-dashoffset="816.814"
+                    style="transition: stroke-dashoffset 0.45s cubic-bezier(0.4, 0, 0.2, 1);" />
+                  <g id="timer-endpoint-group" style="transform-origin: 150px 150px; transform: rotate(0deg); transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);">
+                    <circle cx="280" cy="150" r="7.5" fill="#FFFFFF" stroke="#5F7A61" stroke-width="3.5" />
+                  </g>
+                </svg>
+
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+                  <span id="circular-mode-badge" class="px-3 py-0.5 rounded-full bg-sage-100 text-sage-700 text-[11px] font-bold tracking-wide mb-2">일반 스톱워치</span>
+                  <div id="main-timer-display" class="text-[44px] leading-none font-bold tracking-tight text-sage-900 tabular-nums">00:00:00</div>
+                  <span id="circular-subject-label" class="mt-2.5 text-xs font-semibold text-[#5A695D] flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-sage-500"></span><span>전공 공부</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-4 mt-2">
+              <div class="grid grid-cols-12 gap-2.5">
+                <button type="button" id="main-timer-toggle-btn" onclick="toggleTimer()" class="col-span-6 py-3.5 bg-sage-500 hover:bg-sage-600 text-white font-bold rounded-2xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+                  <i data-lucide="play" class="w-4 h-4"></i><span>공부 시작<span class="hidden sm:inline"> (Space)</span></span>
+                </button>
+                <button type="button" onclick="saveAndResetTimer()" class="col-span-4 py-3.5 whitespace-nowrap bg-sage-100 hover:bg-sage-200 text-sage-900 font-semibold rounded-2xl text-sm transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="circle-check" class="w-4 h-4 text-sage-700"></i><span>기록 저장</span>
+                </button>
+                <button type="button" onclick="resetTimerOnly(true)" class="col-span-2 py-3.5 whitespace-nowrap bg-ivory-bg hover:bg-red-50 text-[#5A695D] hover:text-red-600 border border-ivory-border rounded-2xl text-xs font-semibold transition">초기화</button>
+              </div>
+
+              <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-xl bg-sage-100 text-sage-600 flex items-center justify-center">
+                    <i data-lucide="award" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <span class="text-xs font-semibold text-[#5A695D] block">오늘 누적 공부 시간</span>
+                    <div class="flex items-baseline gap-2">
+                      <span id="timer-today-total-text" class="text-base font-bold text-sage-900 tabular-nums">0분</span>
+                      <span id="timer-today-goal-text" class="text-xs text-[#5A695D]">/ 목표 6시간</span>
+                    </div>
+                  </div>
+                </div>
+                <span id="timer-today-pct-badge" class="px-2.5 py-1 rounded-full bg-sage-500 text-white text-xs font-bold tabular-nums">0%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Sound Mixer & Alarm -->
+          <div class="lg:col-span-6 space-y-5">
+            <div class="bg-ivory-card rounded-3xl border border-ivory-border p-7 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-2xl bg-sage-100 text-sage-600 flex items-center justify-center">
+                    <i data-lucide="headphones" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h2 class="font-bold text-lg text-sage-900">집중 사운드 믹서</h2>
+                      <div id="audio-eq-indicator" class="flex items-end gap-0.5 h-3.5 px-1.5 opacity-40" aria-hidden="true">
+                        <span class="eq-bar w-1 h-3 bg-sage-500 rounded-full"></span>
+                        <span class="eq-bar w-1 h-3.5 bg-sage-500 rounded-full"></span>
+                        <span class="eq-bar w-1 h-2.5 bg-sage-500 rounded-full"></span>
+                        <span class="eq-bar w-1 h-3.5 bg-sage-500 rounded-full"></span>
+                        <span class="eq-bar w-1 h-2 bg-sage-500 rounded-full"></span>
+                      </div>
+                    </div>
+                    <p id="sound-source-note" class="text-xs text-[#5A695D]">슬라이더를 움직이면 실제 녹음된 자연의 소리가 이어서 반복 재생됩니다.</p>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="master-audio-toggle-btn" onclick="toggleMasterAudioPlay()" class="px-3 py-2 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i data-lucide="play" class="w-3.5 h-3.5"></i><span>사운드 켜기</span>
+                  </button>
+                  <button type="button" id="main-mute-btn" onclick="toggleMasterMute()" title="음소거 (단축키 M)" aria-label="음소거" class="p-2 rounded-xl bg-ivory-bg hover:bg-sage-100 border border-ivory-border text-sage-800 transition">
+                    <i data-lucide="volume-2" class="w-4 h-4 text-sage-600"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-3.5 mt-5">
+                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="text-lg" aria-hidden="true">📻</span>
+                      <div>
+                        <span class="text-sm font-bold text-sage-900 block">화이트노이즈</span>
+                        <span class="text-[11px] text-[#5A695D]">주변 소음을 덮어 주는 일정한 배경 소음</span>
+                      </div>
+                    </div>
+                    <span id="main-val-white" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
+                  </div>
+                  <input type="range" min="0" max="100" value="0" aria-label="화이트노이즈 볼륨" oninput="handleSliderAudioChange('white', this.value)" class="sound-slider-white w-full" />
+                </div>
+
+                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="text-lg" aria-hidden="true">🌲</span>
+                      <div>
+                        <span class="text-sm font-bold text-sage-900 block">숲의 소리</span>
+                        <span class="text-[11px] text-[#5A695D]">숲속의 바람과 자연의 소리</span>
+                      </div>
+                    </div>
+                    <span id="main-val-forest" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
+                  </div>
+                  <input type="range" min="0" max="100" value="0" aria-label="숲의 소리 볼륨" oninput="handleSliderAudioChange('forest', this.value)" class="sound-slider-forest w-full" />
+                </div>
+
+                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="text-lg" aria-hidden="true">💧</span>
+                      <div>
+                        <span class="text-sm font-bold text-sage-900 block">물소리</span>
+                        <span class="text-[11px] text-[#5A695D]">잔잔히 흐르는 개울물 소리</span>
+                      </div>
+                    </div>
+                    <span id="main-val-water" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
+                  </div>
+                  <input type="range" min="0" max="100" value="0" aria-label="물소리 볼륨" oninput="handleSliderAudioChange('water', this.value)" class="sound-slider-water w-full" />
+                </div>
+
+                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="text-lg" aria-hidden="true">🔥</span>
+                      <div>
+                        <span class="text-sm font-bold text-sage-900 block">장작타는소리</span>
+                        <span class="text-[11px] text-[#5A695D]">따뜻하게 타닥거리는 장작불 소리</span>
+                      </div>
+                    </div>
+                    <span id="main-val-fire" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
+                  </div>
+                  <input type="range" min="0" max="100" value="0" aria-label="장작 소리 볼륨" oninput="handleSliderAudioChange('fire', this.value)" class="sound-slider-fire w-full" />
+                </div>
+              </div>
+
+              <div class="mt-5 pt-4 border-t border-ivory-border">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <span class="text-xs font-bold text-sage-800">사운드 믹싱 프리셋 (클릭 시 즉시 재생)</span>
+                  <form class="flex items-center gap-1.5" onsubmit="event.preventDefault(); saveCurrentSoundPreset();">
+                    <input type="text" id="new-sound-preset-name" maxlength="20" placeholder="새 프리셋 이름" class="w-32 px-2.5 py-1.5 text-xs bg-ivory-bg border border-ivory-border rounded-xl focus:outline-none focus:border-sage-500" />
+                    <button type="submit" class="px-3 py-1.5 bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold rounded-xl transition">현재 비율 저장</button>
+                  </form>
+                </div>
+                <div id="sound-presets-container" class="flex flex-wrap gap-2"></div>
+              </div>
+            </div>
+
+            <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div class="flex items-center gap-2 mb-1">
+                    <i data-lucide="bell" class="w-4 h-4 text-sage-600"></i>
+                    <h3 class="text-sm font-bold text-sage-900">나만 들리는 작은 종료 알람</h3>
+                  </div>
+                  <p class="text-xs text-[#5A695D]">독서실·도서관에서도 방해되지 않는 은은한 싱잉볼 차임입니다. 배경음을 음소거해도 알람은 울립니다.</p>
+                </div>
+
+                <div class="flex items-center gap-3 shrink-0 bg-ivory-bg px-3.5 py-2.5 rounded-2xl border border-ivory-border">
+                  <div class="w-24">
+                    <div class="flex justify-between text-[10px] text-[#5A695D] mb-1">
+                      <span>미세 볼륨</span>
+                      <span id="alarm-vol-label" class="tabular-nums font-bold text-sage-900">25%</span>
+                    </div>
+                    <input type="range" id="alarm-volume-slider" min="5" max="50" value="25" aria-label="알람 볼륨" oninput="updateAlarmVolume(this.value)" onchange="persistAlarmVolume()" class="w-full" />
+                  </div>
+                  <button type="button" onclick="playGentleAlarm(true)" class="px-3 py-2 rounded-xl bg-white hover:bg-sage-100 border border-sage-300 text-xs font-semibold text-sage-900 transition flex items-center gap-1.5 shadow-sm">
+                    <i data-lucide="volume-1" class="w-3.5 h-3.5 text-sage-600"></i><span>미리듣기</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 2: MEAL LOGGING WITH FOOD DATABASE                              -->
+      <!-- =================================================================== -->
+      <section id="view-meal" class="tab-view hidden animate-fade-in">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+          <div class="lg:col-span-7 space-y-5">
+            <div class="bg-ivory-card rounded-3xl border border-ivory-border p-7 shadow-sm">
+              <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                  <h2 class="font-bold text-lg text-sage-900">음식 검색 &amp; 칼로리 계산</h2>
+                  <p class="text-xs text-[#5A695D] mt-0.5">음식 이름을 검색해 담고 먹은 양(g)을 넣으면 칼로리·탄단지가 자동으로 합산됩니다.</p>
+                </div>
+                <span id="food-db-badge" class="px-2.5 py-1 rounded-full bg-sage-100 text-sage-700 text-xs font-semibold shrink-0">음식 DB 불러오는 중…</span>
+              </div>
+
+              <!-- Food Search -->
+              <div class="relative">
+                <i data-lucide="search" class="w-4 h-4 text-sage-400 absolute left-3.5 top-3"></i>
+                <input type="search" id="food-search-input" autocomplete="off" placeholder="예: 김치찌개, 현미밥, 닭가슴살" aria-label="음식 검색"
+                  class="w-full pl-10 pr-4 py-2.5 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
+                <div id="food-search-results" class="hidden absolute left-0 right-0 top-full mt-1 z-20 bg-white border border-ivory-border rounded-2xl shadow-xl max-h-80 overflow-y-auto"></div>
+              </div>
+              <p class="text-[11px] text-[#5A695D] mt-1.5">모든 수치는 100g 기준 DB 값입니다. <span class="text-amber-700">⚠ 표시</span>는 DB에 탄수화물·지방 값이 비어 있는 음식으로, 칼로리만 정확하고 탄·지는 0으로 계산됩니다.</p>
+
+              <!-- Selected items -->
+              <div class="mt-4">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold text-sage-800">이번 식사에 담은 음식</span>
+                  <button type="button" onclick="clearMealItems()" class="text-[11px] text-[#5A695D] hover:text-red-600">모두 비우기</button>
+                </div>
+                <div id="meal-items-list" class="space-y-2"></div>
+              </div>
+
+              <!-- Photo (optional) -->
+              <div id="meal-dropzone" role="button" tabindex="0" onclick="document.getElementById('meal-photo-input').click()" onkeydown="if(event.key==='Enter'){document.getElementById('meal-photo-input').click()}"
+                class="mt-4 border-2 border-dashed border-sage-300 hover:border-sage-500 bg-ivory-bg/80 hover:bg-sage-50/60 rounded-2xl p-4 text-center cursor-pointer transition relative overflow-hidden">
+                <input type="file" id="meal-photo-input" accept="image/*" class="hidden" onchange="handleMealPhotoUpload(event)" />
+
+                <div id="meal-upload-placeholder" class="py-2 flex items-center justify-center gap-3">
+                  <div class="w-10 h-10 rounded-2xl bg-sage-100 text-sage-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="camera" class="w-5 h-5"></i>
+                  </div>
+                  <div class="text-left">
+                    <p class="text-sm font-semibold text-sage-900">식사 사진 첨부 (선택)</p>
+                    <p class="text-xs text-[#5A695D]">클릭하거나 드래그하세요. 같은 사진을 다시 올리면 지난번에 저장한 음식 구성이 그대로 불러와집니다.</p>
+                  </div>
+                </div>
+
+                <div id="meal-preview-container" class="hidden flex flex-col sm:flex-row items-center gap-4 text-left">
+                  <img id="meal-photo-preview" src="data:," alt="음식 사진 미리보기" class="w-28 h-28 object-cover rounded-2xl border border-ivory-border shadow-sm shrink-0" />
+                  <div class="flex-1 space-y-2">
+                    <div id="meal-photo-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage-100 text-sage-800 text-xs font-semibold">
+                      <i data-lucide="image" class="w-3.5 h-3.5"></i><span>사진 첨부됨</span>
+                    </div>
+                    <p id="meal-photo-summary" class="text-xs text-[#5A695D] leading-relaxed">사진은 기록과 함께 작게 줄여 저장됩니다.</p>
+                    <button type="button" onclick="event.stopPropagation(); clearMealPhoto()" class="text-xs text-red-600 hover:underline font-medium">사진 지우기</button>
+                  </div>
+                </div>
+              </div>
+
+              <form id="meal-entry-form" onsubmit="saveMealEntry(event)" class="mt-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-3">
+                    <label for="meal-type-input" class="block text-xs font-semibold text-sage-700 mb-1">식사 구분</label>
+                    <select id="meal-type-input" class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:border-sage-500">
+                      <option value="아침">🌅 아침</option>
+                      <option value="점심">☀️ 점심</option>
+                      <option value="저녁">🌙 저녁</option>
+                      <option value="간식">🍎 간식</option>
+                    </select>
+                  </div>
+                  <div class="sm:col-span-9">
+                    <label for="meal-name-input" class="block text-xs font-semibold text-sage-700 mb-1">식사 이름 (음식을 담으면 자동 입력)</label>
+                    <input type="text" id="meal-name-input" required maxlength="80" placeholder="예: 닭가슴살 샐러드와 현미밥" oninput="mealFormState.nameTouched = this.value.trim() !== ''"
+                      class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label for="meal-cal-input" class="block text-xs font-semibold text-sage-700 mb-1">칼로리 (kcal)</label>
+                    <input type="number" id="meal-cal-input" required min="0" step="1" placeholder="0"
+                      class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3 py-2 text-sm font-bold text-sage-900 tabular-nums focus:outline-none focus:border-sage-500 focus:bg-white" />
+                  </div>
+                  <div>
+                    <label for="meal-carb-input" class="block text-xs font-semibold text-sage-700 mb-1">탄수화물 (g)</label>
+                    <input type="number" id="meal-carb-input" min="0" step="0.1" placeholder="0"
+                      class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3 py-2 text-sm tabular-nums focus:outline-none focus:border-sage-500 focus:bg-white" />
+                  </div>
+                  <div>
+                    <label for="meal-protein-input" class="block text-xs font-semibold text-sage-700 mb-1">단백질 (g)</label>
+                    <input type="number" id="meal-protein-input" min="0" step="0.1" placeholder="0"
+                      class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3 py-2 text-sm tabular-nums focus:outline-none focus:border-sage-500 focus:bg-white" />
+                  </div>
+                  <div>
+                    <label for="meal-fat-input" class="block text-xs font-semibold text-sage-700 mb-1">지방 (g)</label>
+                    <input type="number" id="meal-fat-input" min="0" step="0.1" placeholder="0"
+                      class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3 py-2 text-sm tabular-nums focus:outline-none focus:border-sage-500 focus:bg-white" />
+                  </div>
+                </div>
+                <p class="text-[11px] text-[#5A695D] -mt-2">DB에 없는 음식은 위 칸에 직접 입력해도 됩니다.</p>
+
+                <div>
+                  <span class="block text-xs font-semibold text-sage-700 mb-2">식사 후 포만감 · 컨디션</span>
+                  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" id="condition-emoji-group">
+                    <button type="button" onclick="selectConditionEmoji('😊', '든든·상쾌')" data-emoji="😊" class="cond-emoji-btn flex flex-col items-center justify-center p-2.5 rounded-2xl border-2 border-sage-500 bg-sage-50 text-sage-900 transition">
+                      <span class="text-2xl mb-1">😊</span><span class="text-[11px] font-semibold">든든·상쾌</span>
+                    </button>
+                    <button type="button" onclick="selectConditionEmoji('😋', '적당함')" data-emoji="😋" class="cond-emoji-btn flex flex-col items-center justify-center p-2.5 rounded-2xl border border-ivory-border bg-ivory-bg hover:bg-sage-50/50 text-sage-700 transition">
+                      <span class="text-2xl mb-1">😋</span><span class="text-[11px] font-medium">적당함</span>
+                    </button>
+                    <button type="button" onclick="selectConditionEmoji('😴', '식곤증')" data-emoji="😴" class="cond-emoji-btn flex flex-col items-center justify-center p-2.5 rounded-2xl border border-ivory-border bg-ivory-bg hover:bg-sage-50/50 text-sage-700 transition">
+                      <span class="text-2xl mb-1">😴</span><span class="text-[11px] font-medium">식곤증</span>
+                    </button>
+                    <button type="button" onclick="selectConditionEmoji('🤢', '과식·더부룩')" data-emoji="🤢" class="cond-emoji-btn flex flex-col items-center justify-center p-2.5 rounded-2xl border border-ivory-border bg-ivory-bg hover:bg-sage-50/50 text-sage-700 transition">
+                      <span class="text-2xl mb-1">🤢</span><span class="text-[11px] font-medium">과식·더부룩</span>
+                    </button>
+                    <button type="button" onclick="selectConditionEmoji('🤤', '부족함')" data-emoji="🤤" class="cond-emoji-btn flex flex-col items-center justify-center p-2.5 rounded-2xl border border-ivory-border bg-ivory-bg hover:bg-sage-50/50 text-sage-700 transition">
+                      <span class="text-2xl mb-1">🤤</span><span class="text-[11px] font-medium">부족함</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <label class="inline-flex items-center gap-2 text-xs text-sage-700 cursor-pointer">
+                    <input type="checkbox" id="meal-save-as-preset" class="rounded accent-sage-500" />
+                    <span>자주 먹는 식단 프리셋에도 등록하기</span>
+                  </label>
+                  <button type="submit" class="px-6 py-3 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-sm shadow-sm transition flex items-center gap-2">
+                    <i data-lucide="check" class="w-4 h-4"></i><span>식단 기록 저장</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 space-y-5">
+            <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-base text-sage-900">일일 칼로리 &amp; 탄·단·지 목표</h3>
+                <button type="button" onclick="openSettingsModal()" class="text-xs text-sage-600 hover:text-sage-900 underline">목표 수정</button>
+              </div>
+              <div class="space-y-4">
+                <div>
+                  <div class="flex justify-between text-xs mb-1.5">
+                    <span class="font-bold text-sage-900">오늘 섭취 칼로리</span>
+                    <span id="meal-gauge-cal-text" class="font-bold text-sage-700 tabular-nums">0 / 2,000 kcal</span>
+                  </div>
+                  <div class="w-full h-3 bg-ivory-bg rounded-full overflow-hidden">
+                    <div id="meal-gauge-cal-bar" class="h-full bg-sage-500 rounded-full transition-all" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3 pt-1">
+                  <div class="p-3 rounded-2xl bg-ivory-bg border border-ivory-border">
+                    <span class="text-[11px] text-[#5A695D] block">탄수화물</span>
+                    <span id="meal-gauge-carb-text" class="text-sm font-bold text-sage-900 tabular-nums mt-0.5 block">0 / 250g</span>
+                    <div class="w-full h-1.5 bg-white rounded-full overflow-hidden mt-2"><div id="meal-gauge-carb-bar" class="h-full bg-sage-400 rounded-full" style="width: 0%"></div></div>
+                  </div>
+                  <div class="p-3 rounded-2xl bg-ivory-bg border border-ivory-border">
+                    <span class="text-[11px] text-[#5A695D] block">단백질</span>
+                    <span id="meal-gauge-protein-text" class="text-sm font-bold text-sage-900 tabular-nums mt-0.5 block">0 / 125g</span>
+                    <div class="w-full h-1.5 bg-white rounded-full overflow-hidden mt-2"><div id="meal-gauge-protein-bar" class="h-full bg-sage-600 rounded-full" style="width: 0%"></div></div>
+                  </div>
+                  <div class="p-3 rounded-2xl bg-ivory-bg border border-ivory-border">
+                    <span class="text-[11px] text-[#5A695D] block">지방</span>
+                    <span id="meal-gauge-fat-text" class="text-sm font-bold text-sage-900 tabular-nums mt-0.5 block">0 / 55g</span>
+                    <div class="w-full h-1.5 bg-white rounded-full overflow-hidden mt-2"><div id="meal-gauge-fat-bar" class="h-full bg-amber-600/70 rounded-full" style="width: 0%"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+              <div class="mb-3">
+                <h3 class="font-bold text-base text-sage-900">자주 먹는 식단 원클릭 프리셋</h3>
+                <p class="text-xs text-[#5A695D]">버튼 한 번으로 고정 식단을 오늘 기록에 추가합니다.</p>
+              </div>
+              <div id="meal-presets-list" class="space-y-2 max-h-[210px] overflow-y-auto pr-1"></div>
+            </div>
+
+            <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+              <h3 class="font-bold text-base text-sage-900 mb-3">오늘의 식사 타임라인</h3>
+              <div id="meal-tab-today-list" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 3: CALENDAR & ANALYTICS                                         -->
+      <!-- =================================================================== -->
+      <section id="view-calendar" class="tab-view hidden animate-fade-in space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-8 bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+              <div class="flex items-center gap-3">
+                <button type="button" onclick="changeCalendarMonth(-1)" aria-label="이전 달" class="p-2 rounded-xl bg-ivory-bg hover:bg-sage-100 border border-ivory-border text-sage-700 transition">
+                  <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                </button>
+                <h2 id="calendar-month-title" class="text-lg font-bold text-sage-900 min-w-[140px] text-center"></h2>
+                <button type="button" onclick="changeCalendarMonth(1)" aria-label="다음 달" class="p-2 rounded-xl bg-ivory-bg hover:bg-sage-100 border border-ivory-border text-sage-700 transition">
+                  <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+                <button type="button" onclick="goCalendarToday()" class="px-2.5 py-1.5 rounded-xl bg-ivory-bg hover:bg-sage-100 border border-ivory-border text-xs font-semibold text-sage-700 transition">오늘</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 text-[11px] text-[#5A695D]">
+                <div class="flex items-center gap-1">
+                  <span>공부 시간:</span>
+                  <span class="w-3.5 h-3.5 rounded bg-ivory-bg border border-ivory-border inline-block" title="0시간"></span>
+                  <span class="w-3.5 h-3.5 rounded bg-sage-100 inline-block" title="2시간 미만"></span>
+                  <span class="w-3.5 h-3.5 rounded bg-sage-200 inline-block" title="2~4시간"></span>
+                  <span class="w-3.5 h-3.5 rounded bg-sage-400 inline-block" title="4~6시간"></span>
+                  <span class="w-3.5 h-3.5 rounded bg-sage-600 inline-block" title="6시간 이상"></span>
+                </div>
+                <span class="text-ivory-border">|</span>
+                <div class="flex items-center gap-1">
+                  <span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                  <span>목표 칼로리 ±15% 달성</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-2 mb-2 text-center text-xs font-semibold text-[#5A695D]">
+              <div class="text-red-500/80">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-blue-600/80">토</div>
+            </div>
+            <div id="calendar-days-grid" class="grid grid-cols-7 gap-2"></div>
+          </div>
+
+          <div class="lg:col-span-4 bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+            <div class="pb-4 border-b border-ivory-border">
+              <span class="text-xs font-semibold text-[#5A695D]">선택한 날짜 상세 기록</span>
+              <h3 id="selected-date-title" class="text-lg font-bold text-sage-900 mt-0.5"></h3>
+            </div>
+            <div class="mt-4 space-y-5 max-h-[460px] overflow-y-auto pr-1">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold text-sage-800">⏱️ 공부 시간 내역</span>
+                  <span id="selected-date-study-sum" class="text-xs font-bold text-sage-600 tabular-nums">0분</span>
+                </div>
+                <div id="selected-date-study-list" class="space-y-2"></div>
+              </div>
+              <div class="pt-4 border-t border-ivory-border">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold text-sage-800">🥗 식단 및 컨디션 기록</span>
+                  <span id="selected-date-cal-sum" class="text-xs font-bold text-sage-600 tabular-nums">0 kcal</span>
+                </div>
+                <div id="selected-date-meal-list" class="space-y-2.5"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+            <h3 class="font-bold text-sm text-sage-900 mb-1">요일별 평균 공부 시간</h3>
+            <p class="text-xs text-[#5A695D] mb-4">공부한 날 기준, 요일별 평균 몰입 시간입니다.</p>
+            <div class="h-56"><canvas id="chart-weekday-study"></canvas></div>
+          </div>
+          <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+            <h3 class="font-bold text-sm text-sage-900 mb-1">과목별 누적 공부 비율</h3>
+            <p class="text-xs text-[#5A695D] mb-4">학습 카테고리별 시간 비중입니다.</p>
+            <div class="h-56"><canvas id="chart-subject-ratio"></canvas></div>
+          </div>
+          <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+            <h3 class="font-bold text-sm text-sage-900 mb-1">식사 컨디션별 평균 공부 시간</h3>
+            <p class="text-xs text-[#5A695D] mb-4">그 컨디션을 기록한 날의 하루 공부 시간 평균입니다.</p>
+            <div class="h-56"><canvas id="chart-condition-correlation"></canvas></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. ZEN FOCUS OVERLAY                                                  -->
+  <!-- ===================================================================== -->
+  <div id="zen-focus-overlay" class="fixed inset-0 z-50 hidden bg-ivory-bg text-sage-900 flex flex-col justify-between p-8 transition-colors duration-300">
+    <div class="flex flex-wrap items-center justify-between gap-3 max-w-5xl w-full mx-auto">
+      <div class="flex items-center gap-3">
+        <span id="zen-subject-badge" class="px-3.5 py-1.5 rounded-full bg-sage-500 text-white text-xs font-semibold">전공 공부</span>
+        <span id="zen-mode-label" class="text-xs font-medium opacity-75">일반 스톱워치</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="toggleZenTheme()" id="zen-theme-btn" class="px-3.5 py-2 rounded-xl border border-ivory-border bg-white/90 text-sage-900 text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="moon" class="w-3.5 h-3.5"></i><span>다크 배경 전환</span>
+        </button>
+        <button type="button" onclick="closeZenFocusOverlay()" class="px-4 py-2 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i><span>나가기 (ESC)</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col items-center justify-center my-auto">
+      <div class="relative w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] flex items-center justify-center select-none">
+        <svg class="w-full h-full -rotate-90" viewBox="0 0 360 360" aria-hidden="true">
+          <circle cx="180" cy="180" r="160" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="12" />
+          <circle id="zen-progress-arc" cx="180" cy="180" r="160" fill="none" stroke="#5F7A61" stroke-width="12"
+            stroke-linecap="round" stroke-dasharray="1005.31" stroke-dashoffset="1005.31"
+            style="transition: stroke-dashoffset 0.45s cubic-bezier(0.4, 0, 0.2, 1);" />
+          <g id="zen-endpoint-group" style="transform-origin: 180px 180px; transform: rotate(0deg); transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);">
+            <circle cx="340" cy="180" r="8.5" fill="#FFFFFF" stroke="#5F7A61" stroke-width="4" />
+          </g>
+        </svg>
+        <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <div id="zen-timer-display" class="text-5xl sm:text-6xl font-bold tracking-tight tabular-nums">00:00:00</div>
+          <span id="zen-sub-status" class="text-xs opacity-70 mt-3">고요한 몰입의 시간</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-4 mt-8">
+        <button type="button" id="zen-toggle-btn" onclick="toggleTimer()" class="px-8 py-3.5 rounded-2xl bg-sage-500 hover:bg-sage-600 text-white font-bold text-sm shadow-lg transition flex items-center gap-2">
+          <i data-lucide="play" class="w-4 h-4"></i><span>시작하기 (Space)</span>
+        </button>
+        <button type="button" id="zen-mute-btn" onclick="toggleMasterMute()" class="px-5 py-3.5 rounded-2xl border border-sage-400/50 bg-white/80 text-sage-900 font-semibold text-sm transition flex items-center gap-2">
+          <i data-lucide="volume-2" class="w-4 h-4"></i><span>배경음 음소거 (M)</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="text-center text-xs opacity-60">타이머가 끝나면 나만 들리는 작은 싱잉볼 알람이 울립니다.</div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 4. SETTINGS / BACKUP MODAL                                            -->
+  <!-- ===================================================================== -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeSettingsModal()">
+    <div class="bg-ivory-card rounded-3xl border border-ivory-border max-w-lg w-full p-7 shadow-2xl animate-fade-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-ivory-border">
+        <h3 class="font-bold text-lg text-sage-900">개인 목표 설정 &amp; 데이터 백업</h3>
+        <button type="button" onclick="closeSettingsModal()" aria-label="닫기" class="p-1.5 rounded-xl hover:bg-ivory-bg text-[#5A695D]">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveUserGoals(event)" class="mt-5 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="set-study-goal" class="block text-xs font-semibold text-sage-700 mb-1">일일 목표 공부시간 (시간)</label>
+            <input type="number" id="set-study-goal" step="0.5" min="0.5" max="20" required class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm font-bold" />
+          </div>
+          <div>
+            <label for="set-cal-goal" class="block text-xs font-semibold text-sage-700 mb-1">일일 목표 칼로리 (kcal)</label>
+            <input type="number" id="set-cal-goal" step="50" min="500" max="6000" required class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm font-bold" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="set-carb-goal" class="block text-xs font-semibold text-sage-700 mb-1">목표 탄수화물 (g)</label>
+            <input type="number" id="set-carb-goal" min="10" max="1000" required class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          </div>
+          <div>
+            <label for="set-protein-goal" class="block text-xs font-semibold text-sage-700 mb-1">목표 단백질 (g)</label>
+            <input type="number" id="set-protein-goal" min="10" max="500" required class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          </div>
+          <div>
+            <label for="set-fat-goal" class="block text-xs font-semibold text-sage-700 mb-1">목표 지방 (g)</label>
+            <input type="number" id="set-fat-goal" min="5" max="300" required class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          </div>
+        </div>
+        <button type="button" onclick="autoFillMacroGoals()" class="text-xs text-sage-600 hover:text-sage-900 underline">목표 칼로리로 탄·단·지 자동 계산 (50:25:25)</button>
+        <button type="submit" class="w-full py-3 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-sm shadow-sm transition">목표 설정 저장하기</button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-ivory-border">
+        <span class="block text-xs font-bold text-sage-800 mb-2">내 기록 백업 · 복원</span>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" onclick="exportDataCSV()" class="py-2.5 px-3 bg-sage-50 hover:bg-sage-100 text-sage-800 border border-sage-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-sage-600"></i><span>엑셀용 CSV 다운로드</span>
+          </button>
+          <button type="button" onclick="exportDataJSON()" class="py-2.5 px-3 bg-ivory-bg hover:bg-sage-100 text-sage-800 border border-ivory-border rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="download" class="w-4 h-4 text-sage-600"></i><span>전체 JSON 백업</span>
+          </button>
+          <button type="button" onclick="document.getElementById('json-import-input').click()" class="py-2.5 px-3 bg-ivory-bg hover:bg-sage-100 text-sage-800 border border-ivory-border rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="upload" class="w-4 h-4 text-sage-600"></i><span>JSON 백업 불러오기</span>
+          </button>
+          <button type="button" onclick="removeAllMealPhotos()" class="py-2.5 px-3 bg-ivory-bg hover:bg-red-50 text-sage-800 hover:text-red-600 border border-ivory-border rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="image-off" class="w-4 h-4"></i><span>기록 사진 지우기 (용량 확보)</span>
+          </button>
+        </div>
+        <input type="file" id="json-import-input" accept="application/json,.json" class="hidden" onchange="importDataJSON(event)" />
+        <p id="storage-usage-text" class="text-[11px] text-[#5A695D] mt-3"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN APPLICATION JAVASCRIPT                                           -->
+  <!-- ===================================================================== -->
+  <script>
+    'use strict';
+
+    // -------------------------------------------------------------------------
+    // 1. STORAGE KEYS & GLOBAL STATE
+    // -------------------------------------------------------------------------
+    const STORAGE_USERS_KEY = 'fn_users_v2';
+    const STORAGE_SESSION_KEY = 'fn_current_session_v2';
+    const STORAGE_PHOTO_CACHE_KEY = 'fn_photo_meal_cache_v3';
+    const CHANNELS = ['white', 'forest', 'water', 'fire'];
+
+    let currentUser = null;
+
+    const CIRCLE_CIRCUMFERENCE = 2 * Math.PI * 130;
+    const ZEN_CIRCUMFERENCE = 2 * Math.PI * 160;
+
+    const timerState = {
+      mode: 'stopwatch',          // 'stopwatch' | 'pomodoro' | 'countdown'
+      isRunning: false,
+      elapsedSeconds: 0,          // stopwatch
+      remainingSeconds: 50 * 60,  // pomodoro / countdown
+      countdownInitialSeconds: 45 * 60,
+      pomoFocusMin: 50,
+      pomoBreakMin: 10,
+      pomoPhase: 'focus',
+      selectedSubject: '전공 공부',
+      intervalId: null,
+      runStartedAt: 0,            // Date.now() when the current run began
+      runBaseValue: 0,            // elapsed/remaining seconds at run start
+      lastShownSecond: -1,
+      alarmVolume: 0.25
+    };
+
+    const mealFormState = {
+      items: [],                  // { n, k, c, p, f, m (missing macros), g }
+      imageDataUrl: null,
+      imageHash: null,
+      conditionEmoji: '😊',
+      conditionLabel: '든든·상쾌',
+      nameTouched: false
+    };
+
+    const calendarState = {
+      year: new Date().getFullYear(),
+      month: new Date().getMonth(),
+      selectedDateStr: formatDateStr(new Date())
+    };
+
+    const charts = { weekday: null, subject: null, condition: null };
+    let headerDateStr = '';
+
+    // -------------------------------------------------------------------------
+    // 2. HELPERS
+    // -------------------------------------------------------------------------
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function getTodayStr() { return formatDateStr(new Date()); }
+
+    function formatDateStr(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // 'YYYY-MM-DD'를 현지 시간 기준 날짜로 해석 (new Date('YYYY-MM-DD')는 UTC로 해석되어 요일이 밀릴 수 있음)
+    function parseLocalDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function nowTimeStr() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatDurationHM(totalSeconds) {
+      const s = Math.max(0, Math.round(totalSeconds));
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      if (hrs === 0) return `${mins}분`;
+      return `${hrs}시간 ${mins}분`;
+    }
+
+    function formatClockHMS(totalSeconds) {
+      const s = Math.max(0, Math.floor(totalSeconds));
+      const hrs = String(Math.floor(s / 3600)).padStart(2, '0');
+      const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const secs = String(s % 60).padStart(2, '0');
+      return `${hrs}:${mins}:${secs}`;
+    }
+
+    function round1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
+    function fmtNum(n) { return round1(n).toLocaleString('ko-KR'); }
+
+    function refreshIcons() {
+      if (window.lucide && typeof lucide.createIcons === 'function') lucide.createIcons();
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-red-600 text-white' : 'bg-sage-800 text-white';
+      toast.className = `pointer-events-auto max-w-sm px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold flex items-center gap-2 animate-fade-in ${bgClass}`;
+      toast.innerHTML = `<i data-lucide="${type === 'error' ? 'circle-alert' : 'circle-check'}" class="w-4 h-4 shrink-0"></i><span>${esc(message)}</span>`;
+      container.appendChild(toast);
+      refreshIcons();
+      setTimeout(() => {
+        toast.style.transition = 'all 0.25s ease';
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        setTimeout(() => toast.remove(), 250);
+      }, type === 'error' ? 4500 : 3000);
+    }
+
+    function safeGetItem(key) {
+      try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function safeSetItem(key, value) {
+      try { localStorage.setItem(key, value); return true; } catch (e) { return false; }
+    }
+    function safeRemoveItem(key) {
+      try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+    }
+
+    function getUsersDB() {
+      try { return JSON.parse(safeGetItem(STORAGE_USERS_KEY)) || {}; } catch (e) { return {}; }
+    }
+
+    // 저장 실패(용량 초과 등)를 알려 데이터가 조용히 사라지지 않게 함
+    function saveUsersDB(db) {
+      const ok = safeSetItem(STORAGE_USERS_KEY, JSON.stringify(db));
+      if (!ok) {
+        showToast('브라우저 저장 공간이 부족해 저장하지 못했습니다. ‘목표 · 백업’에서 JSON 백업 후 기록 사진을 지워 주세요.', 'error');
+      }
+      return ok;
+    }
+
+    // changed=false: 화면 정리용 저장(실제 기록 변경 아님) → 동기화 시각을 바꾸지 않음
+    function persistCurrentUser(changed = true) {
+      if (!currentUser) return false;
+      if (changed) currentUser.data.updatedAt = Date.now();
+      const db = getUsersDB();
+      const { localOnly, ...toStore } = currentUser;
+      db[currentUser.id] = toStore;
+      const ok = saveUsersDB(db);
+      safeSetItem(STORAGE_SESSION_KEY, currentUser.id);
+      if (changed) scheduleCloudSave();
+      return ok;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2-1. CLOUD SYNC (같은 아이디·비밀번호로 여러 기기에서 사용)
+    // -------------------------------------------------------------------------
+    let cloudSaveTimer = null;
+    let lastPullAt = 0;
+
+    async function cloudReady(timeoutMs = 8000) {
+      const c = window.cloudSync;
+      if (!c) return false;
+      try {
+        return await Promise.race([c.ready, new Promise(r => setTimeout(() => r(false), timeoutMs))]) === true && !!c.api;
+      } catch (e) { return false; }
+    }
+    function cloudApi() { const c = window.cloudSync; return c && c.enabled && c.api ? c.api : null; }
+
+    async function idToEmail(id) {
+      // 아이디(한글 포함)를 클라우드 로그인용 주소로 바꿈 — 같은 아이디는 항상 같은 주소
+      return `u${(await sha256Hex('focus-nourish:' + id)).slice(0, 40)}@focus-nourish.app`;
+    }
+
+    function cloudErrorMessage(err) {
+      const code = (err && err.code) || '';
+      if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-login-credentials'].includes(code)) return '아이디 또는 비밀번호가 일치하지 않습니다.';
+      if (code === 'auth/email-already-in-use') return '이미 등록된 아이디입니다. 다른 아이디를 입력해 주세요.';
+      if (code === 'auth/weak-password') return '비밀번호는 6자 이상으로 정해 주세요.';
+      if (code === 'auth/too-many-requests') return '시도가 너무 많습니다. 잠시 후 다시 해 주세요.';
+      if (code === 'auth/network-request-failed') return '인터넷 연결을 확인해 주세요.';
+      return '클라우드 연결 중 문제가 생겼습니다. 잠시 후 다시 해 주세요.';
+    }
+    function isNetworkError(err) { return err && (err.code === 'auth/network-request-failed' || err.code === 'unavailable'); }
+
+    function setSyncBadge(stateName) {
+      const el = document.getElementById('sync-badge');
+      if (!el) return;
+      const map = {
+        ok: ['☁ 동기화됨', 'bg-sage-50 text-sage-700 border-sage-200'],
+        pending: ['☁ 저장 중…', 'bg-ivory-bg text-[#5A695D] border-ivory-border'],
+        error: ['⚠ 동기화 실패 · 다시 시도', 'bg-red-50 text-red-600 border-red-200'],
+        local: ['이 기기에만 저장', 'bg-ivory-bg text-[#5A695D] border-ivory-border'],
+        relogin: ['☁ 다시 로그인하면 동기화', 'bg-amber-50 text-amber-700 border-amber-200']
+      };
+      if (!stateName || !map[stateName]) { el.classList.add('hidden'); return; }
+      el.textContent = map[stateName][0];
+      el.className = `text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition whitespace-nowrap ${map[stateName][1]}`;
+    }
+
+    function isCloudSession() {
+      const api = cloudApi();
+      return !!(api && currentUser && !currentUser.localOnly && currentUser.cloudUid && api.current() && api.current().uid === currentUser.cloudUid);
+    }
+
+    function scheduleCloudSave() {
+      if (!isCloudSession()) return;
+      clearTimeout(cloudSaveTimer);
+      setSyncBadge('pending');
+      cloudSaveTimer = setTimeout(cloudSaveNow, 1200);
+    }
+
+    function dataForCloud(data) {
+      // 사진은 용량이 커서 각 기기에만 저장하고, 클라우드에는 기록(글자·숫자)만 올림
+      return { ...data, meals: data.meals.map(m => ({ ...m, image: null })) };
+    }
+
+    async function cloudSaveNow() {
+      clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = null;
+      if (!isCloudSession()) return false;
+      try {
+        await cloudApi().save(currentUser.cloudUid, {
+          id: currentUser.id,
+          payload: JSON.stringify(dataForCloud(currentUser.data)),
+          updatedAt: currentUser.data.updatedAt || Date.now()
+        });
+        setSyncBadge('ok');
+        return true;
+      } catch (e) {
+        setSyncBadge('error');
+        return false;
+      }
+    }
+
+    async function cloudLoadData(uid) {
+      const doc = await cloudApi().load(uid);
+      if (!doc || !doc.payload) return null;
+      try { return JSON.parse(doc.payload); } catch (e) { return null; }
+    }
+
+    // 두 기기의 기록을 합침: 공부·식사 기록은 모두 모으고(삭제한 것은 제외), 목표·설정은 더 최근에 바꾼 쪽을 따름
+    function mergeUserData(local, remote) {
+      if (!remote) return local;
+      if (!local) return remote;
+      const tomb = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])]);
+      const remoteNewer = (remote.updatedAt || 0) > (local.updatedAt || 0);
+      const newer = remoteNewer ? remote : local;
+      const older = remoteNewer ? local : remote;
+      const unionById = (a = [], b = []) => {
+        const m = new Map();
+        [...a, ...b].forEach(x => {
+          if (!x || !x.id || tomb.has(x.id)) return;
+          const prev = m.get(x.id);
+          m.set(x.id, prev ? { ...prev, image: prev.image || x.image || null } : x);
+        });
+        return Array.from(m.values());
+      };
+      const out = { ...older, ...newer };
+      // 목표·설정·과목·사운드 프리셋은 항목마다 '마지막으로 바꾼 쪽'을 따름
+      const lt = local.fieldTimes || {}, rt = remote.fieldTimes || {};
+      out.fieldTimes = {};
+      SYNC_FIELDS.forEach(f => {
+        const useRemote = (rt[f] || 0) > (lt[f] || 0) || ((rt[f] || 0) === (lt[f] || 0) && remoteNewer);
+        const src = useRemote ? remote : local;
+        if (src[f] !== undefined) out[f] = src[f];
+        out.fieldTimes[f] = Math.max(lt[f] || 0, rt[f] || 0);
+      });
+      out.studyLogs = unionById(local.studyLogs, remote.studyLogs);
+      out.meals = unionById(local.meals, remote.meals);
+      out.mealPresets = unionById(newer.mealPresets, older.mealPresets);
+      out.deletedIds = Array.from(tomb).slice(-3000);
+      out.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
+      return out;
+    }
+
+    const SYNC_FIELDS = ['goals', 'settings', 'subjects', 'soundPresets'];
+    function touchField(name) {
+      if (!currentUser) return;
+      const d = currentUser.data;
+      d.fieldTimes = d.fieldTimes || {};
+      d.fieldTimes[name] = Date.now();
+    }
+
+    function markDeleted(id) {
+      if (!currentUser || !id) return;
+      const d = currentUser.data;
+      d.deletedIds = Array.isArray(d.deletedIds) ? d.deletedIds : [];
+      d.deletedIds.push(id);
+    }
+
+    // 다른 기기에서 바꾼 내용을 가져와 합침
+    async function pullFromCloud(manual) {
+      if (!currentUser || currentUser.localOnly) return;
+      if (!isCloudSession()) {
+        if (manual && cloudApi()) showToast('동기화하려면 로그아웃 후 다시 로그인해 주세요.', 'error');
+        return;
+      }
+      if (!manual && Date.now() - lastPullAt < 20000) return;
+      lastPullAt = Date.now();
+      setSyncBadge('pending');
+      try {
+        const userAtStart = currentUser;
+        const remote = await cloudLoadData(currentUser.cloudUid);
+        if (currentUser !== userAtStart) return;
+        const before = JSON.stringify(currentUser.data);
+        const merged = normalizeUserData(mergeUserData(currentUser.data, remote ? normalizeUserData(remote) : null));
+        merged.updatedAt = Math.max(currentUser.data.updatedAt || 0, (remote && remote.updatedAt) || 0);
+        currentUser.data = merged;
+        persistCurrentUser(false);
+        if (JSON.stringify(merged) !== before) {
+          refreshAllUI();
+          if (activeTab === 'calendar') renderAnalyticsCharts();
+        }
+        // 이 기기에만 있던 기록이 있으면 클라우드에도 올림
+        const mergedCloud = JSON.stringify(dataForCloud(merged));
+        if (!remote || JSON.stringify(dataForCloud(normalizeUserData(remote))) !== mergedCloud) await cloudSaveNow();
+        else setSyncBadge('ok');
+        if (manual) showToast('다른 기기의 기록과 동기화했습니다.');
+      } catch (e) {
+        setSyncBadge('error');
+        if (manual) showToast('동기화하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+      }
+    }
+
+    function refreshSyncBadge() {
+      if (!currentUser) return setSyncBadge(null);
+      if (!cloudApi()) return setSyncBadge(null);
+      if (currentUser.localOnly) return setSyncBadge('local');
+      setSyncBadge(isCloudSession() ? 'ok' : 'relogin');
+    }
+
+    // 비밀번호는 원문 대신 PBKDF2 해시로 저장
+    function randomHex(bytes = 16) {
+      const arr = new Uint8Array(bytes);
+      (window.crypto || {}).getRandomValues ? crypto.getRandomValues(arr) : arr.forEach((_, i) => { arr[i] = Math.floor(Math.random() * 256); });
+      return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function fallbackHash(str) {
+      // crypto.subtle이 없는 환경(일부 file:// 등)용 보조 해시
+      let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+      for (let i = 0; i < str.length; i++) {
+        const ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+    }
+
+    async function hashPassword(pw, salt) {
+      try {
+        if (window.crypto && crypto.subtle) {
+          const enc = new TextEncoder();
+          const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+          const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 120000, hash: 'SHA-256' }, key, 256);
+          return 'pbkdf2$' + Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) { /* fall through */ }
+      return 'fh$' + fallbackHash(salt + ':' + pw);
+    }
+
+    async function sha256Hex(text) {
+      try {
+        if (window.crypto && crypto.subtle) {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+          return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) { /* fall through */ }
+      return 'fh' + fallbackHash(text) + text.length;
+    }
+
+    function createDefaultUserData(studyGoalHours = 6, calGoal = 2000) {
+      const cal = Number(calGoal) || 2000;
+      return {
+        goals: {
+          studyHours: Number(studyGoalHours) || 6,
+          calories: cal,
+          carb: Math.round((cal * 0.5) / 4),
+          protein: Math.round((cal * 0.25) / 4),
+          fat: Math.round((cal * 0.25) / 9)
+        },
+        settings: { alarmVolume: 25 },
+        subjects: ['전공 공부', '문제 풀이', '독서', '어학/자격증', '기타'],
+        studyLogs: [],
+        meals: [],
+        mealPresets: [
+          { id: 'mp1', name: '닭가슴살 & 현미밥 도시락', calories: 480, carb: 55, protein: 38, fat: 9 },
+          { id: 'mp2', name: '일반 한식 백반 (현미)', calories: 650, carb: 85, protein: 28, fat: 18 },
+          { id: 'mp3', name: '단백질 쉐이크 & 바나나 1개', calories: 260, carb: 32, protein: 26, fat: 3 },
+          { id: 'mp4', name: '그릭요거트 & 견과류 볼', calories: 310, carb: 22, protein: 18, fat: 16 }
+        ],
+        soundPresets: [
+          { name: '비 오는 숲속', white: 10, forest: 55, water: 60, fire: 0 },
+          { name: '심야 장작불', white: 15, forest: 0, water: 0, fire: 70 },
+          { name: '도서관 백색소음', white: 50, forest: 0, water: 15, fire: 0 }
+        ]
+      };
+    }
+
+    // 예전 버전 데이터나 불러온 백업에 빠진 항목을 채워 오류를 막음
+    function normalizeUserData(data) {
+      const base = createDefaultUserData(data?.goals?.studyHours, data?.goals?.calories);
+      const out = Object.assign({}, base, data || {});
+      out.goals = Object.assign({}, base.goals, data?.goals || {});
+      out.settings = Object.assign({}, base.settings, data?.settings || {});
+      ['subjects', 'studyLogs', 'meals', 'mealPresets', 'soundPresets'].forEach(k => {
+        if (!Array.isArray(out[k])) out[k] = base[k];
+      });
+      out.studyLogs = out.studyLogs.filter(s => s && typeof s.date === 'string').map(s => ({ ...s, seconds: Number(s.seconds) || 0, subject: String(s.subject ?? '기타') }));
+      out.meals = out.meals.filter(m => m && typeof m.date === 'string').map(m => ({
+        ...m,
+        name: String(m.name ?? ''),
+        calories: Number(m.calories) || 0, carb: Number(m.carb) || 0,
+        protein: Number(m.protein) || 0, fat: Number(m.fat) || 0,
+        emoji: m.emoji || '😊', conditionLabel: m.conditionLabel || '든든·상쾌'
+      }));
+      out.mealPresets = out.mealPresets.filter(p => p && p.id).map(p => ({ ...p, calories: Number(p.calories) || 0, carb: Number(p.carb) || 0, protein: Number(p.protein) || 0, fat: Number(p.fat) || 0 }));
+      if (!out.subjects.length) out.subjects = base.subjects.slice();
+      return out;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. AUTHENTICATION
+    // -------------------------------------------------------------------------
+    function switchAuthMode(mode) {
+      const loginForm = document.getElementById('login-form');
+      const regForm = document.getElementById('register-form');
+      const loginBtn = document.getElementById('tab-login-btn');
+      const regBtn = document.getElementById('tab-register-btn');
+      document.getElementById('auth-error-msg').classList.add('hidden');
+      document.getElementById('reg-error-msg').classList.add('hidden');
+      const on = 'px-5 py-2 rounded-lg text-sm font-semibold bg-white text-sage-900 shadow-sm transition';
+      const off = 'px-5 py-2 rounded-lg text-sm font-medium text-[#5A695D] hover:text-sage-900 transition';
+      loginForm.classList.toggle('hidden', mode !== 'login');
+      regForm.classList.toggle('hidden', mode === 'login');
+      loginBtn.className = mode === 'login' ? on : off;
+      regBtn.className = mode === 'login' ? off : on;
+    }
+
+    function setFormBusy(form, busy, busyText = '연결 중…') {
+      const btn = form && form.querySelector('button[type=submit]');
+      if (!btn) return;
+      if (busy) {
+        btn.dataset.label = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('opacity-60');
+        btn.textContent = busyText;
+      } else if (btn.dataset.label) {
+        btn.innerHTML = btn.dataset.label;
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+        refreshIcons();
+      }
+    }
+
+    // 이 기기에 저장된 계정의 비밀번호 확인 (예전 버전의 원문 비밀번호는 해시로 바꿔 저장)
+    async function verifyLocalPassword(user, pw, db) {
+      if (!user) return false;
+      if (user.passwordHash && user.salt) return (await hashPassword(pw, user.salt)) === user.passwordHash;
+      if (typeof user.password === 'string' && (user.password === pw || user.password === pw.trim())) {
+        user.salt = randomHex(16);
+        user.passwordHash = await hashPassword(pw, user.salt);
+        delete user.password;
+        db[user.id] = user;
+        saveUsersDB(db);
+        return true;
+      }
+      return false;
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const form = document.getElementById('register-form');
+      const id = document.getElementById('reg-id').value.trim();
+      const pw = document.getElementById('reg-pw').value;
+      const studyGoal = document.getElementById('reg-study-goal').value;
+      const calGoal = document.getElementById('reg-cal-goal').value;
+      const errEl = document.getElementById('reg-error-msg');
+      const showErr = (msg) => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
+      errEl.classList.add('hidden');
+
+      if (!id || !pw) return;
+      if (pw.length < 6) return showErr('비밀번호는 6자 이상으로 정해 주세요.');
+      const db = getUsersDB();
+      if (Object.prototype.hasOwnProperty.call(db, id)) return showErr('이미 등록된 아이디입니다. 다른 아이디를 입력해 주세요.');
+
+      setFormBusy(form, true);
+      let cloudUid = null;
+      try {
+        if (await cloudReady()) {
+          try {
+            cloudUid = await cloudApi().register(await idToEmail(id), pw);
+          } catch (err) {
+            return showErr(cloudErrorMessage(err));
+          }
+        }
+        const salt = randomHex(16);
+        const newUser = {
+          id,
+          salt,
+          passwordHash: await hashPassword(pw, salt),
+          cloudUid,
+          createdAt: new Date().toISOString(),
+          data: createDefaultUserData(studyGoal, calGoal)
+        };
+        db[id] = newUser;
+        if (!saveUsersDB(db)) return;
+        form.reset();
+        enterAppWithUser(newUser);
+        if (cloudUid) {
+          await cloudSaveNow();
+          showToast(`${id}님, 회원가입 완료! 다른 기기에서도 같은 아이디·비밀번호로 로그인하면 기록이 이어집니다.`);
+        } else {
+          showToast(`${id}님, 회원가입 완료! 이 브라우저에 계정이 저장되었습니다.`);
+        }
+      } finally {
+        setFormBusy(form, false);
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const form = document.getElementById('login-form');
+      const id = document.getElementById('login-id').value.trim();
+      const pw = document.getElementById('login-pw').value;
+      const errEl = document.getElementById('auth-error-msg');
+      const showErr = (msg) => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
+      errEl.classList.add('hidden');
+      if (!id || !pw) return;
+
+      const db = getUsersDB();
+      let user = Object.prototype.hasOwnProperty.call(db, id) ? db[id] : null;
+      const localOk = await verifyLocalPassword(user, pw, db);
+
+      setFormBusy(form, true);
+      try {
+        if (id !== 'sample_scholar' && await cloudReady()) {
+          const api = cloudApi();
+          const email = await idToEmail(id);
+          let uid = null;
+          try {
+            uid = await api.signIn(email, pw);
+          } catch (err) {
+            if (isNetworkError(err)) {
+              if (!localOk) return showErr('인터넷 연결을 확인해 주세요. (이 기기에 저장된 계정이 아닙니다)');
+              enterAppWithUser(user);
+              setSyncBadge('relogin');
+              showToast('인터넷에 연결되지 않아 이 기기의 기록으로 열었습니다.', 'error');
+              return;
+            }
+            if (!localOk) return showErr(cloudErrorMessage(err));
+            // 동기화 기능이 생기기 전에 이 기기에서 만든 계정 → 클라우드 계정을 만들어 기록을 올림
+            try {
+              uid = await api.register(email, pw);
+            } catch (err2) {
+              if (err2.code === 'auth/weak-password') {
+                enterAppWithUser(user);
+                setSyncBadge('local');
+                showToast('비밀번호가 6자보다 짧아 이 기기에서만 저장됩니다. 동기화하려면 6자 이상으로 새로 가입해 주세요.', 'error');
+                return;
+              }
+              return showErr(err2.code === 'auth/email-already-in-use' ? cloudErrorMessage(err) : cloudErrorMessage(err2));
+            }
+          }
+
+          let remote = null;
+          try { remote = await cloudLoadData(uid); } catch (err) { /* 아래에서 이 기기 기록으로 진행 */ }
+          if (!user) {
+            const salt = randomHex(16);
+            user = { id, salt, passwordHash: await hashPassword(pw, salt), createdAt: new Date().toISOString(), data: remote || createDefaultUserData() };
+          } else if (!localOk) {
+            // 다른 기기에서 정한 비밀번호가 기준 → 이 기기의 비밀번호도 맞춰 둠
+            user.salt = randomHex(16);
+            user.passwordHash = await hashPassword(pw, user.salt);
+            delete user.password;
+          }
+          user.cloudUid = uid;
+          user.data = mergeUserData(normalizeUserData(user.data), remote ? normalizeUserData(remote) : null);
+          enterAppWithUser(user);
+          lastPullAt = Date.now();
+          await cloudSaveNow();
+          showToast(`${id}님, 환영합니다! 모든 기기의 기록을 불러왔습니다.`);
+          return;
+        }
+
+        if (!localOk) return showErr('아이디 또는 비밀번호가 일치하지 않습니다.');
+        enterAppWithUser(user);
+        showToast(`${id}님, 환영합니다! 저장된 데이터를 불러왔습니다.`);
+      } finally {
+        setFormBusy(form, false);
+      }
+    }
+
+    function buildDemoData() {
+      const data = createDefaultUserData(6, 2000);
+      const subjects = ['전공 공부', '문제 풀이', '독서', '어학/자격증'];
+      const sampleMeals = [
+        { type: '아침', name: '오트밀 & 삶은 계란 2개, 아메리카노', calories: 380, carb: 42, protein: 22, fat: 11, emoji: '😊', conditionLabel: '든든·상쾌' },
+        { type: '점심', name: '연어 포케 샐러드 & 현미밥', calories: 580, carb: 64, protein: 34, fat: 19, emoji: '😊', conditionLabel: '든든·상쾌' },
+        { type: '점심', name: '제육덮밥과 된장국', calories: 820, carb: 105, protein: 32, fat: 28, emoji: '😴', conditionLabel: '식곤증' },
+        { type: '저녁', name: '닭가슴살 스테이크 & 구운 야채', calories: 490, carb: 38, protein: 44, fat: 14, emoji: '😋', conditionLabel: '적당함' }
+      ];
+      const today = new Date();
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+        const dateStr = formatDateStr(d);
+        const sessionCount = i === 0 ? 1 : (i % 3 === 0 ? 1 : 2);
+        for (let s = 0; s < sessionCount; s++) {
+          const mins = i === 0 ? 110 : (75 + ((i * 23 + s * 41) % 155));
+          data.studyLogs.push({ id: `demo_st_${i}_${s}`, date: dateStr, subject: subjects[(i + s) % subjects.length], seconds: mins * 60, timestamp: `${String(9 + s * 4).padStart(2, '0')}:30` });
+        }
+        data.meals.push({ id: `demo_m_${i}_1`, date: dateStr, ...sampleMeals[0], image: null, time: '08:20' });
+        data.meals.push({ id: `demo_m_${i}_2`, date: dateStr, ...(i % 3 === 0 ? sampleMeals[2] : sampleMeals[1]), image: null, time: '12:40' });
+        if (i > 0) data.meals.push({ id: `demo_m_${i}_3`, date: dateStr, ...sampleMeals[3], image: null, time: '19:10' });
+      }
+      return data;
+    }
+
+    async function loginWithDemoAccount() {
+      const demoId = 'sample_scholar';
+      const db = getUsersDB();
+      // 이미 있는 샘플 계정은 덮어쓰지 않음 (체험 중 추가한 기록 보존)
+      if (!db[demoId]) {
+        const salt = randomHex(16);
+        db[demoId] = { id: demoId, salt, passwordHash: await hashPassword('demo', salt), createdAt: new Date().toISOString(), data: buildDemoData() };
+        if (!saveUsersDB(db)) return;
+        showToast('샘플 계정(2주치 공부·식단 기록 포함)으로 입장했습니다. 비밀번호: demo');
+      } else {
+        showToast('샘플 계정으로 입장했습니다. (이전에 체험한 기록 유지)');
+      }
+      db[demoId].localOnly = true; // 샘플 계정은 이 기기에서만 사용
+      enterAppWithUser(db[demoId]);
+    }
+
+    function enterAppWithUser(user) {
+      user.data = normalizeUserData(user.data);
+      currentUser = user;
+      safeSetItem(STORAGE_SESSION_KEY, user.id);
+
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      document.getElementById('header-user-badge').textContent = `${user.id}님`;
+      updateHeaderDate(true);
+
+      const now = new Date();
+      calendarState.year = now.getFullYear();
+      calendarState.month = now.getMonth();
+      calendarState.selectedDateStr = getTodayStr();
+
+      const vol = Number(user.data.settings.alarmVolume) || 25;
+      document.getElementById('alarm-volume-slider').value = vol;
+      updateAlarmVolume(vol);
+
+      resetMealForm();
+      switchMainTab('timer');
+      refreshAllUI();
+      persistCurrentUser(false); // 예전 형식 데이터를 새 형식으로 정리해 저장
+      refreshSyncBadge();
+    }
+
+    async function handleLogout() {
+      if (timerState.isRunning) pauseTimer();
+      const unsaved = getStudiedSecondsSoFar();
+      if (unsaved >= 60 && !confirm(`저장하지 않은 공부 시간 ${formatDurationHM(unsaved)}이 있습니다. 저장하지 않고 로그아웃할까요?`)) return;
+      if (cloudSaveTimer) await cloudSaveNow(); // 아직 올리지 못한 기록을 먼저 올림
+      const api = cloudApi();
+      if (api && api.current()) { try { await api.signOut(); } catch (e) { /* ignore */ } }
+      setSyncBadge(null);
+      resetTimerOnly(false);
+      stopAllAmbientSounds();
+      closeZenFocusOverlay();
+      closeSettingsModal();
+      safeRemoveItem(STORAGE_SESSION_KEY);
+      currentUser = null;
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      switchAuthMode('login');
+      document.title = '사색과 기록 | Focus & Nourish 노트북 루틴 플래너';
+      document.getElementById('login-id').value = '';
+      document.getElementById('login-pw').value = '';
+      showToast('로그아웃되었습니다.');
+    }
+
+    function updateHeaderDate(force = false) {
+      const now = new Date();
+      const today = formatDateStr(now);
+      if (!force && today === headerDateStr) return;
+      const changedDay = headerDateStr && today !== headerDateStr;
+      headerDateStr = today;
+      const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+      document.getElementById('header-today-date').textContent = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 ${weekdays[now.getDay()]}요일`;
+      if (changedDay && currentUser) refreshAllUI(); // 자정이 지나면 '오늘' 집계를 새로 고침
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. NAVIGATION
+    // -------------------------------------------------------------------------
+    let activeTab = 'timer';
+    function switchMainTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`view-${tabName}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white text-sage-900 shadow-sm transition whitespace-nowrap'
+          : 'nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-[#5A695D] hover:text-sage-900 transition whitespace-nowrap';
+      });
+      if (tabName === 'calendar') {
+        renderCalendar();
+        renderSelectedDateDetail();
+        renderAnalyticsCharts();
+      }
+      if (tabName === 'meal') ensureFoodDB();
+      refreshIcons();
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. SOUND MIXER (제공된 MP3 파일 사용, 실패 시 합성음 대체)
+    // -------------------------------------------------------------------------
+    // 파일마다 녹음 크기가 달라(물소리가 약 10dB 작음) 비슷한 크기로 맞춤
+    const CHANNEL_TRIM = { white: 0.75, forest: 1.0, water: 2.2, fire: 0.7 };
+    const CROSSFADE_SEC = 2.5;
+
+    const audioEngine = {
+      ctx: null,
+      masterGain: null,
+      isPlaying: false,
+      isMuted: false,
+      fallbackNotified: false,
+      channels: Object.fromEntries(CHANNELS.map(k => [k, { gain: null, volume: 0, buffer: null, loading: null, started: false, loopTimer: null, usingFallback: false }]))
+    };
+
+    // 아이폰: 무음(진동) 스위치가 켜져 있어도 소리가 나도록 '재생' 모드로 지정 (iOS 17 이상)
+    function setPlaybackAudioSession() {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+      } catch (e) { /* 지원하지 않는 브라우저 */ }
+    }
+
+    // 모바일(특히 아이폰)은 손가락으로 누르는 순간에만 소리를 켤 수 있으므로, 첫 터치·클릭 때 오디오를 미리 깨움
+    let audioUnlocked = false;
+    function unlockAudioOnGesture() {
+      if (!unlockAndEnsureAudioContext()) return;
+      const ctx = audioEngine.ctx;
+      if (!audioUnlocked) {
+        try {
+          const src = ctx.createBufferSource();
+          src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); // 들리지 않는 아주 짧은 소리
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch (e) { /* ignore */ }
+      }
+      if (ctx.state === 'running') audioUnlocked = true;
+    }
+    ['pointerdown', 'touchend', 'click', 'keydown'].forEach(evt =>
+      document.addEventListener(evt, () => {
+        if (!audioUnlocked || (audioEngine.ctx && audioEngine.ctx.state !== 'running')) unlockAudioOnGesture();
+      }, { capture: true, passive: true })
+    );
+
+    function unlockAndEnsureAudioContext() {
+      if (!audioEngine.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        setPlaybackAudioSession();
+        const ctx = new AudioCtx();
+        const master = ctx.createGain();
+        master.gain.value = audioEngine.isMuted ? 0 : 0.8;
+        // 여러 소리를 함께 켜도 찢어지지 않도록 리미터
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -6;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.25;
+        master.connect(limiter);
+        limiter.connect(ctx.destination);
+        audioEngine.ctx = ctx;
+        audioEngine.masterGain = master;
+      }
+      // 'interrupted'는 아이폰에서 전화·화면 잠금 뒤에 생기는 상태
+      if (audioEngine.ctx.state === 'suspended' || audioEngine.ctx.state === 'interrupted') {
+        audioEngine.ctx.resume().catch(() => {});
+      }
+      return true;
+    }
+
+    function decodeAudio(ctx, arrayBuffer) {
+      return new Promise((resolve, reject) => {
+        const p = ctx.decodeAudioData(arrayBuffer, resolve, reject);
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+      });
+    }
+
+    function createSynthBuffer(name) {
+      const ctx = audioEngine.ctx;
+      const sr = ctx.sampleRate;
+      const len = sr * 6;
+      const buffer = ctx.createBuffer(1, len, sr);
+      const out = buffer.getChannelData(0);
+      if (name === 'fire') {
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          last = (last + 0.02 * w) / 1.02;
+          out[i] = last * 2.5 + (Math.random() < 0.0015 ? (Math.random() * 2 - 1) * 0.5 : 0);
+        }
+      } else {
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.99765 * b0 + w * 0.0990460;
+          b1 = 0.96300 * b1 + w * 0.2965164;
+          b2 = 0.57000 * b2 + w * 1.0526913;
+          out[i] = (b0 + b1 + b2 + w * 0.1848) * (name === 'water' ? 0.05 : 0.08);
+        }
+      }
+      return buffer;
+    }
+
+    function loadChannelBuffer(name) {
+      const ch = audioEngine.channels[name];
+      if (ch.buffer) return Promise.resolve(ch.buffer);
+      if (ch.loading) return ch.loading;
+      const url = (window.SOUND_FILES || {})[name];
+      ch.loading = (url ? fetch(url).then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      }).then(ab => decodeAudio(audioEngine.ctx, ab)) : Promise.reject(new Error('no file')))
+        .catch(() => {
+          ch.usingFallback = true;
+          if (!audioEngine.fallbackNotified) {
+            audioEngine.fallbackNotified = true;
+            showToast('소리 파일을 불러오지 못해 합성음으로 대신 재생합니다. (sounds 폴더 확인)', 'error');
+          }
+          return createSynthBuffer(name);
+        })
+        .then(buf => { ch.buffer = buf; return buf; });
+      return ch.loading;
+    }
+
+    // 파일 끝과 처음을 부드럽게 겹쳐(크로스페이드) 이음새 없이 반복
+    function scheduleLoopSegment(name, startAt) {
+      const ctx = audioEngine.ctx;
+      const ch = audioEngine.channels[name];
+      const buf = ch.buffer;
+      const dur = buf.duration;
+      const xf = Math.min(CROSSFADE_SEC, dur / 4);
+      const t = Math.max(startAt, ctx.currentTime + 0.02);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      const steps = 64;
+      const fadeIn = new Float32Array(steps);
+      const fadeOut = new Float32Array(steps);
+      for (let i = 0; i < steps; i++) {
+        const x = i / (steps - 1);
+        fadeIn[i] = Math.sin(x * Math.PI / 2);
+        fadeOut[i] = Math.cos(x * Math.PI / 2);
+      }
+      g.gain.value = 0;
+      g.gain.setValueCurveAtTime(fadeIn, t, xf);
+      g.gain.setValueCurveAtTime(fadeOut, t + dur - xf, xf);
+      src.connect(g);
+      g.connect(ch.gain);
+      src.start(t);
+      src.stop(t + dur + 0.05);
+      src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (e) { /* ignore */ } };
+
+      const nextAt = t + dur - xf;
+      const delayMs = Math.max(200, (nextAt - ctx.currentTime - 4) * 1000);
+      ch.loopTimer = setTimeout(() => scheduleLoopSegment(name, nextAt), delayMs);
+    }
+
+    function ensureChannelPlaying(name) {
+      if (!unlockAndEnsureAudioContext()) return;
+      const ctx = audioEngine.ctx;
+      const ch = audioEngine.channels[name];
+      if (!ch.gain) {
+        ch.gain = ctx.createGain();
+        ch.gain.gain.value = 0;
+        ch.gain.connect(audioEngine.masterGain);
+      }
+      if (ch.started) return;
+      ch.started = true;
+      loadChannelBuffer(name).then(() => {
+        scheduleLoopSegment(name, ctx.currentTime + 0.05);
+        applyChannelGain(name);
+        updateSoundSourceNote();
+      });
+    }
+
+    function applyChannelGain(name) {
+      const ch = audioEngine.channels[name];
+      if (!ch.gain || !audioEngine.ctx) return;
+      const target = audioEngine.isPlaying ? ch.volume * CHANNEL_TRIM[name] : 0;
+      ch.gain.gain.setTargetAtTime(target, audioEngine.ctx.currentTime, 0.08);
+    }
+
+    function updateSoundSourceNote() {
+      const fb = CHANNELS.filter(k => audioEngine.channels[k].usingFallback);
+      const el = document.getElementById('sound-source-note');
+      el.textContent = fb.length
+        ? '일부 소리 파일을 불러오지 못해 합성음으로 재생 중입니다.'
+        : '슬라이더를 움직이면 실제 녹음된 자연의 소리가 이어서 반복 재생됩니다.';
+    }
+
+    function handleSliderAudioChange(channelName, valPercent) {
+      const num = Math.max(0, Math.min(100, Number(valPercent) || 0));
+      if (num > 0) {
+        if (!unlockAndEnsureAudioContext()) { showToast('이 브라우저는 소리 재생을 지원하지 않습니다.', 'error'); return; }
+        audioEngine.isPlaying = true;
+        if (audioEngine.isMuted) setMuted(false);
+        ensureChannelPlaying(channelName);
+        // 다른 채널이 이미 볼륨을 갖고 있었으면 함께 다시 켬
+        CHANNELS.forEach(k => { if (k !== channelName && audioEngine.channels[k].volume > 0) ensureChannelPlaying(k); });
+      }
+      setChannelVolumeInternal(channelName, num);
+      CHANNELS.forEach(applyChannelGain);
+      updateMasterAudioUI();
+    }
+
+    function setChannelVolumeInternal(channelName, num) {
+      const ch = audioEngine.channels[channelName];
+      ch.volume = num / 100;
+      applyChannelGain(channelName);
+      document.querySelectorAll(`.sound-slider-${channelName}`).forEach(s => { s.value = num; });
+      const label = document.getElementById(`main-val-${channelName}`);
+      if (label) label.textContent = `${num}%`;
+    }
+
+    function toggleMasterAudioPlay() {
+      if (!unlockAndEnsureAudioContext()) { showToast('이 브라우저는 소리 재생을 지원하지 않습니다.', 'error'); return; }
+      if (!audioEngine.isPlaying) {
+        const hasAnyVolume = CHANNELS.some(k => audioEngine.channels[k].volume > 0);
+        if (!hasAnyVolume) {
+          setChannelVolumeInternal('forest', 45);
+          setChannelVolumeInternal('water', 40);
+        }
+        audioEngine.isPlaying = true;
+        if (audioEngine.isMuted) setMuted(false);
+        CHANNELS.forEach(k => { if (audioEngine.channels[k].volume > 0) ensureChannelPlaying(k); });
+      } else {
+        audioEngine.isPlaying = false;
+      }
+      CHANNELS.forEach(applyChannelGain);
+      updateMasterAudioUI();
+    }
+
+    function setMuted(muted) {
+      audioEngine.isMuted = muted;
+      if (audioEngine.ctx) audioEngine.masterGain.gain.setTargetAtTime(muted ? 0 : 0.8, audioEngine.ctx.currentTime, 0.05);
+    }
+
+    function toggleMasterMute() {
+      unlockAndEnsureAudioContext();
+      setMuted(!audioEngine.isMuted);
+      updateMasterAudioUI();
+      showToast(audioEngine.isMuted ? '배경음을 음소거했습니다. (M)' : '배경음 음소거를 해제했습니다. (M)');
+    }
+
+    function updateMasterAudioUI() {
+      const anyActive = audioEngine.isPlaying && !audioEngine.isMuted && CHANNELS.some(k => audioEngine.channels[k].volume > 0);
+      const eqEl = document.getElementById('audio-eq-indicator');
+      eqEl.classList.toggle('eq-active', anyActive);
+      eqEl.classList.toggle('opacity-40', !anyActive);
+
+      const playBtn = document.getElementById('master-audio-toggle-btn');
+      if (audioEngine.isPlaying) {
+        playBtn.innerHTML = `<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>일시정지</span>`;
+        playBtn.className = 'px-3 py-2 rounded-xl bg-sage-100 hover:bg-sage-200 text-sage-900 text-xs font-semibold flex items-center gap-1.5 transition';
+      } else {
+        playBtn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5"></i><span>사운드 켜기</span>`;
+        playBtn.className = 'px-3 py-2 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold flex items-center gap-1.5 transition';
+      }
+      document.getElementById('main-mute-btn').innerHTML = audioEngine.isMuted
+        ? `<i data-lucide="volume-x" class="w-4 h-4 text-red-500"></i>`
+        : `<i data-lucide="volume-2" class="w-4 h-4 text-sage-600"></i>`;
+      document.getElementById('zen-mute-btn').innerHTML = audioEngine.isMuted
+        ? `<i data-lucide="volume-x" class="w-4 h-4"></i><span>음소거 해제 (M)</span>`
+        : `<i data-lucide="volume-2" class="w-4 h-4"></i><span>배경음 음소거 (M)</span>`;
+      refreshIcons();
+    }
+
+    function stopAllAmbientSounds() {
+      audioEngine.isPlaying = false;
+      CHANNELS.forEach(ch => setChannelVolumeInternal(ch, 0));
+      updateMasterAudioUI();
+    }
+
+    // 작은 싱잉볼 알람 (배경음 음소거와 별개로 울림)
+    function updateAlarmVolume(val) {
+      timerState.alarmVolume = Number(val) / 100;
+      document.getElementById('alarm-vol-label').textContent = `${Number(val)}%`;
+    }
+
+    function persistAlarmVolume() {
+      if (!currentUser) return;
+      currentUser.data.settings.alarmVolume = Math.round(timerState.alarmVolume * 100);
+      touchField('settings');
+      persistCurrentUser();
+    }
+
+    function playGentleAlarm(isPreview = false) {
+      if (!unlockAndEnsureAudioContext()) return;
+      const ctx = audioEngine.ctx;
+      const now = ctx.currentTime + 0.02;
+      const vol = Math.max(0.03, timerState.alarmVolume * 0.45);
+      const partials = [
+        { freq: 528, delay: 0, gainRatio: 1.0, dur: 2.6 },
+        { freq: 792, delay: 0.16, gainRatio: 0.55, dur: 2.2 },
+        { freq: 1056, delay: 0.32, gainRatio: 0.25, dur: 1.8 }
+      ];
+      partials.forEach(p => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(p.freq, now + p.delay);
+        gain.gain.setValueAtTime(0.0001, now + p.delay);
+        gain.gain.linearRampToValueAtTime(vol * p.gainRatio, now + p.delay + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + p.delay + p.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + p.delay);
+        osc.stop(now + p.delay + p.dur + 0.1);
+      });
+      if (isPreview) showToast('작은 싱잉볼 알람 미리듣기 (나만 들리는 크기)');
+    }
+
+    // 사운드 프리셋
+    function renderSoundPresets() {
+      if (!currentUser) return;
+      const container = document.getElementById('sound-presets-container');
+      const list = currentUser.data.soundPresets;
+      if (!list.length) {
+        container.innerHTML = `<span class="text-xs text-[#5A695D]">저장된 프리셋이 없습니다.</span>`;
+        return;
+      }
+      container.innerHTML = list.map((p, idx) => `
+        <div class="inline-flex items-center bg-sage-50 border border-sage-200 rounded-xl overflow-hidden">
+          <button type="button" onclick="applySoundPreset(${idx})" class="px-3 py-1.5 text-xs font-semibold text-sage-800 hover:bg-sage-100 transition">🎵 ${esc(p.name)}</button>
+          <button type="button" onclick="deleteSoundPreset(${idx})" title="삭제" aria-label="프리셋 삭제" class="px-2 py-1.5 text-sage-400 hover:text-red-500 hover:bg-red-50 transition">
+            <i data-lucide="x" class="w-3 h-3"></i>
+          </button>
+        </div>`).join('');
+      refreshIcons();
+    }
+
+    function applySoundPreset(idx) {
+      const p = currentUser.data.soundPresets[idx];
+      if (!p) return;
+      if (!unlockAndEnsureAudioContext()) { showToast('이 브라우저는 소리 재생을 지원하지 않습니다.', 'error'); return; }
+      audioEngine.isPlaying = true;
+      setMuted(false);
+      CHANNELS.forEach(k => {
+        const v = Math.max(0, Math.min(100, Number(p[k]) || 0));
+        if (v > 0) ensureChannelPlaying(k);
+        setChannelVolumeInternal(k, v);
+      });
+      updateMasterAudioUI();
+      showToast(`'${p.name}' 사운드 믹싱을 재생합니다.`);
+    }
+
+    function saveCurrentSoundPreset() {
+      const nameInput = document.getElementById('new-sound-preset-name');
+      const name = nameInput.value.trim();
+      if (!name) { showToast('프리셋 이름을 입력해 주세요.', 'error'); return; }
+      const mix = Object.fromEntries(CHANNELS.map(k => [k, Math.round(audioEngine.channels[k].volume * 100)]));
+      if (CHANNELS.every(k => mix[k] === 0)) { showToast('슬라이더를 먼저 올린 뒤 저장해 주세요.', 'error'); return; }
+      currentUser.data.soundPresets.push({ name, ...mix });
+      touchField('soundPresets');
+      persistCurrentUser();
+      nameInput.value = '';
+      renderSoundPresets();
+      showToast(`'${name}' 프리셋이 저장되었습니다.`);
+    }
+
+    function deleteSoundPreset(idx) {
+      const p = currentUser.data.soundPresets[idx];
+      if (!p || !confirm(`'${p.name}' 프리셋을 삭제할까요?`)) return;
+      currentUser.data.soundPresets.splice(idx, 1);
+      touchField('soundPresets');
+      persistCurrentUser();
+      renderSoundPresets();
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. CIRCULAR TIMER, SUBJECTS & ZEN OVERLAY
+    // -------------------------------------------------------------------------
+    function renderSubjects() {
+      if (!currentUser) return;
+      const subjects = currentUser.data.subjects;
+      if (!subjects.includes(timerState.selectedSubject)) timerState.selectedSubject = subjects[0] || '기타';
+
+      document.getElementById('timer-subject-tags').innerHTML = subjects.map((s, idx) => {
+        const active = s === timerState.selectedSubject;
+        return `
+          <span class="inline-flex items-center rounded-xl overflow-hidden ${active ? 'bg-sage-500 text-white shadow-sm' : 'bg-ivory-bg text-sage-700 border border-ivory-border'}">
+            <button type="button" onclick="syncSubjectSelect(${idx})" class="pl-3 ${active ? 'pr-3' : 'pr-2'} py-1.5 text-xs font-semibold transition ${active ? '' : 'hover:bg-sage-50'}">#${esc(s)}</button>
+            ${!active && subjects.length > 1 ? `<button type="button" onclick="removeSubjectTag(${idx})" title="과목 삭제" aria-label="과목 삭제" class="pr-2 py-1.5 text-sage-300 hover:text-red-500"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
+          </span>`;
+      }).join('');
+
+      document.getElementById('circular-subject-label').innerHTML =
+        `<span class="w-1.5 h-1.5 rounded-full bg-sage-500"></span><span>${esc(timerState.selectedSubject)}</span>`;
+      document.getElementById('zen-subject-badge').textContent = timerState.selectedSubject;
+      refreshIcons();
+    }
+
+    function syncSubjectSelect(idx) {
+      const s = currentUser.data.subjects[idx];
+      if (s === undefined) return;
+      timerState.selectedSubject = s;
+      renderSubjects();
+    }
+
+    function addSubjectTag() {
+      const input = document.getElementById('new-subject-input');
+      const val = input.value.trim();
+      if (!val) return;
+      if (!currentUser.data.subjects.includes(val)) {
+        currentUser.data.subjects.push(val);
+        touchField('subjects');
+        persistCurrentUser();
+      }
+      timerState.selectedSubject = val;
+      input.value = '';
+      renderSubjects();
+      showToast(`'${val}' 과목 태그가 추가되었습니다.`);
+    }
+
+    function removeSubjectTag(idx) {
+      const s = currentUser.data.subjects[idx];
+      if (s === undefined || !confirm(`'${s}' 과목 태그를 목록에서 지울까요? (지난 기록은 그대로 남습니다)`)) return;
+      currentUser.data.subjects.splice(idx, 1);
+      touchField('subjects');
+      persistCurrentUser();
+      renderSubjects();
+    }
+
+    function modeLabel() {
+      if (timerState.mode === 'stopwatch') return '일반 스톱워치';
+      if (timerState.mode === 'pomodoro') return timerState.pomoPhase === 'focus' ? `뽀모도로 · ${timerState.pomoFocusMin}분 집중` : `뽀모도로 · ${timerState.pomoBreakMin}분 휴식`;
+      return `목표 타이머 · ${Math.round(timerState.countdownInitialSeconds / 60)}분`;
+    }
+
+    function updateModeLabels() {
+      const label = modeLabel();
+      document.getElementById('circular-mode-badge').textContent = label;
+      document.getElementById('zen-mode-label').textContent = label;
+      document.getElementById('zen-sub-status').textContent =
+        timerState.mode === 'pomodoro' && timerState.pomoPhase === 'break' ? '잠시 쉬어 가는 시간' : '고요한 몰입의 시간';
+    }
+
+    // 현재 실행 중인 구간까지 반영한 값 (타이머가 밀리지 않도록 실제 시각 기준으로 계산)
+    function currentTimerValue() {
+      if (!timerState.isRunning) return timerState.mode === 'stopwatch' ? timerState.elapsedSeconds : timerState.remainingSeconds;
+      const passed = (Date.now() - timerState.runStartedAt) / 1000;
+      return timerState.mode === 'stopwatch' ? timerState.runBaseValue + passed : timerState.runBaseValue - passed;
+    }
+
+    function getStudiedSecondsSoFar() {
+      const v = currentTimerValue();
+      if (timerState.mode === 'stopwatch') return Math.floor(v);
+      if (timerState.mode === 'pomodoro') return timerState.pomoPhase === 'focus' ? Math.floor(timerState.pomoFocusMin * 60 - v) : 0;
+      return Math.floor(timerState.countdownInitialSeconds - v);
+    }
+
+    function setTimerMode(mode) {
+      if (mode === timerState.mode) return;
+      const unsaved = getStudiedSecondsSoFar();
+      if (unsaved >= 60 && !confirm(`저장하지 않은 공부 시간 ${formatDurationHM(unsaved)}이 있습니다. 저장하지 않고 모드를 바꿀까요?\n(먼저 ‘기록 저장’을 누르면 기록에 남습니다)`)) return;
+      if (timerState.isRunning) pauseTimer();
+      timerState.mode = mode;
+
+      document.querySelectorAll('.timer-mode-pill').forEach(btn => {
+        btn.className = btn.dataset.mode === mode
+          ? 'timer-mode-pill whitespace-nowrap px-2.5 sm:px-3.5 py-1.5 rounded-lg font-semibold bg-white text-sage-900 shadow-sm transition'
+          : 'timer-mode-pill whitespace-nowrap px-2.5 sm:px-3.5 py-1.5 rounded-lg font-medium text-[#5A695D] hover:text-sage-900 transition';
+      });
+      document.getElementById('countdown-options-bar').classList.toggle('hidden', mode !== 'countdown');
+      resetTimerOnly(false);
+    }
+
+    function setCountdownMinutes(mins) {
+      const unsaved = timerState.mode === 'countdown' ? getStudiedSecondsSoFar() : 0;
+      if (unsaved >= 60 && !confirm(`저장하지 않은 공부 시간 ${formatDurationHM(unsaved)}이 있습니다. 저장하지 않고 목표 시간을 바꿀까요?`)) {
+        document.getElementById('custom-countdown-min').value = Math.round(timerState.countdownInitialSeconds / 60);
+        return;
+      }
+      if (timerState.isRunning) pauseTimer();
+      const m = Math.min(360, Math.max(1, Math.round(Number(mins) || 25)));
+      document.getElementById('custom-countdown-min').value = m;
+      timerState.countdownInitialSeconds = m * 60;
+      timerState.remainingSeconds = m * 60;
+      updateModeLabels();
+      updateTimerDisplays();
+    }
+
+    function toggleTimer() {
+      unlockAndEnsureAudioContext(); // 종료 알람이 울릴 수 있도록 미리 허용
+      if (timerState.isRunning) pauseTimer();
+      else startTimer();
+    }
+
+    function startTimer() {
+      if (timerState.isRunning || !currentUser) return;
+      if (timerState.mode !== 'stopwatch' && timerState.remainingSeconds <= 0) resetTimerOnly(false);
+      timerState.isRunning = true;
+      timerState.runStartedAt = Date.now();
+      timerState.runBaseValue = timerState.mode === 'stopwatch' ? timerState.elapsedSeconds : timerState.remainingSeconds;
+      document.getElementById('nav-timer-indicator').classList.remove('hidden');
+      updateTimerButtonsUI();
+      timerState.intervalId = setInterval(timerTick, 250);
+    }
+
+    function timerTick() {
+      const v = currentTimerValue();
+      if (timerState.mode !== 'stopwatch' && v <= 0) {
+        timerState.remainingSeconds = 0;
+        handleCountdownFinished();
+        return;
+      }
+      const shown = Math.floor(v);
+      if (shown !== timerState.lastShownSecond) {
+        timerState.lastShownSecond = shown;
+        updateTimerDisplays(v);
+      }
+      updateHeaderDate();
+    }
+
+    function pauseTimer() {
+      if (timerState.isRunning) {
+        const v = currentTimerValue();
+        if (timerState.mode === 'stopwatch') timerState.elapsedSeconds = v;
+        else timerState.remainingSeconds = Math.max(0, v);
+      }
+      timerState.isRunning = false;
+      clearInterval(timerState.intervalId);
+      timerState.intervalId = null;
+      document.getElementById('nav-timer-indicator').classList.add('hidden');
+      updateTimerButtonsUI();
+      updateTimerDisplays();
+    }
+
+    function handleCountdownFinished() {
+      pauseTimer();
+      playGentleAlarm(false);
+      if (timerState.mode === 'pomodoro') {
+        if (timerState.pomoPhase === 'focus') {
+          recordStudySeconds(timerState.pomoFocusMin * 60);
+          showToast(`뽀모도로 ${timerState.pomoFocusMin}분 집중 완료! 기록이 저장되었습니다. 이제 ${timerState.pomoBreakMin}분 쉬어 가세요.`);
+          timerState.pomoPhase = 'break';
+          timerState.remainingSeconds = timerState.pomoBreakMin * 60;
+        } else {
+          showToast(`${timerState.pomoBreakMin}분 휴식이 끝났습니다. 다음 집중을 시작하세요.`);
+          timerState.pomoPhase = 'focus';
+          timerState.remainingSeconds = timerState.pomoFocusMin * 60;
+        }
+      } else if (timerState.mode === 'countdown') {
+        recordStudySeconds(timerState.countdownInitialSeconds);
+        showToast('목표 타이머가 끝나 공부 기록에 자동 저장되었습니다.');
+        timerState.remainingSeconds = timerState.countdownInitialSeconds;
+      }
+      updateModeLabels();
+      updateTimerDisplays();
+    }
+
+    function saveAndResetTimer() {
+      if (timerState.mode === 'pomodoro' && timerState.pomoPhase === 'break') {
+        showToast('휴식 시간에는 저장할 공부 시간이 없습니다.', 'error');
+        return;
+      }
+      const studiedSeconds = getStudiedSecondsSoFar();
+      if (studiedSeconds < 60) {
+        showToast('1분 이상 집중한 뒤 기록을 저장할 수 있습니다.', 'error');
+        return;
+      }
+      pauseTimer();
+      if (recordStudySeconds(studiedSeconds)) {
+        resetTimerOnly(false);
+        showToast(`${timerState.selectedSubject} (${formatDurationHM(studiedSeconds)}) 기록이 저장되었습니다!`);
+      }
+    }
+
+    function resetTimerOnly(askIfUnsaved = false) {
+      if (askIfUnsaved) {
+        const unsaved = getStudiedSecondsSoFar();
+        if (unsaved >= 60 && !confirm(`저장하지 않은 공부 시간 ${formatDurationHM(unsaved)}이 사라집니다. 초기화할까요?`)) return;
+      }
+      if (timerState.isRunning) pauseTimer();
+      if (timerState.mode === 'stopwatch') {
+        timerState.elapsedSeconds = 0;
+      } else if (timerState.mode === 'pomodoro') {
+        timerState.pomoPhase = 'focus';
+        timerState.remainingSeconds = timerState.pomoFocusMin * 60;
+      } else {
+        timerState.remainingSeconds = timerState.countdownInitialSeconds;
+      }
+      timerState.lastShownSecond = -1;
+      updateModeLabels();
+      updateTimerDisplays();
+    }
+
+    function recordStudySeconds(seconds) {
+      if (!currentUser || seconds <= 0) return false;
+      currentUser.data.studyLogs.push({
+        id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        date: getTodayStr(),
+        subject: timerState.selectedSubject,
+        seconds: Math.round(seconds),
+        timestamp: nowTimeStr()
+      });
+      const ok = persistCurrentUser();
+      refreshTodayStudyFooter();
+      if (activeTab === 'calendar') { renderCalendar(); renderSelectedDateDetail(); renderAnalyticsCharts(); }
+      return ok;
+    }
+
+    function updateTimerDisplays(valueOverride) {
+      const sec = valueOverride !== undefined ? valueOverride : (timerState.mode === 'stopwatch' ? timerState.elapsedSeconds : timerState.remainingSeconds);
+      // 카운트다운은 남은 시간을 올림 표시(시작 직후 바로 1초가 줄어 보이지 않게)
+      const shownSec = timerState.mode === 'stopwatch' ? Math.floor(sec) : Math.ceil(sec - 1e-6);
+      const formatted = formatClockHMS(shownSec);
+      document.getElementById('main-timer-display').textContent = formatted;
+      document.getElementById('zen-timer-display').textContent = formatted;
+      document.title = timerState.isRunning ? `${formatted} · 사색과 기록` : '사색과 기록 | Focus & Nourish 노트북 루틴 플래너';
+
+      let ratio = 0;
+      if (timerState.mode === 'stopwatch') {
+        ratio = (sec % 3600) / 3600; // 60분마다 한 바퀴
+        if (sec >= 1 && ratio < 1 / 3600) ratio = 1;
+      } else {
+        const total = timerState.mode === 'pomodoro'
+          ? (timerState.pomoPhase === 'focus' ? timerState.pomoFocusMin : timerState.pomoBreakMin) * 60
+          : timerState.countdownInitialSeconds;
+        ratio = total > 0 ? Math.max(0, Math.min(1, sec / total)) : 0;
+      }
+
+      document.getElementById('timer-progress-arc').style.strokeDashoffset = CIRCLE_CIRCUMFERENCE * (1 - ratio);
+      document.getElementById('timer-endpoint-group').style.transform = `rotate(${ratio * 360}deg)`;
+      document.getElementById('zen-progress-arc').style.strokeDashoffset = ZEN_CIRCUMFERENCE * (1 - ratio);
+      document.getElementById('zen-endpoint-group').style.transform = `rotate(${ratio * 360}deg)`;
+    }
+
+    function updateTimerButtonsUI() {
+      const mainBtn = document.getElementById('main-timer-toggle-btn');
+      const zenBtn = document.getElementById('zen-toggle-btn');
+      if (timerState.isRunning) {
+        mainBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>일시정지<span class="hidden sm:inline"> (Space)</span></span>`;
+        mainBtn.classList.replace('bg-sage-500', 'bg-amber-600');
+        mainBtn.classList.replace('hover:bg-sage-600', 'hover:bg-amber-700');
+        zenBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>일시정지 (Space)</span>`;
+      } else {
+        mainBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>${getStudiedSecondsSoFar() > 0 ? '이어서 공부' : '공부 시작'}<span class="hidden sm:inline"> (Space)</span></span>`;
+        mainBtn.classList.replace('bg-amber-600', 'bg-sage-500');
+        mainBtn.classList.replace('hover:bg-amber-700', 'hover:bg-sage-600');
+        zenBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>시작하기 (Space)</span>`;
+      }
+      refreshIcons();
+    }
+
+    let isZenDark = false;
+    function openZenFocusOverlay() {
+      document.getElementById('zen-focus-overlay').classList.remove('hidden');
+      refreshIcons();
+    }
+    function closeZenFocusOverlay() {
+      document.getElementById('zen-focus-overlay').classList.add('hidden');
+    }
+    function toggleZenTheme() {
+      isZenDark = !isZenDark;
+      const overlay = document.getElementById('zen-focus-overlay');
+      const btn = document.getElementById('zen-theme-btn');
+      overlay.classList.toggle('bg-ivory-bg', !isZenDark);
+      overlay.classList.toggle('text-sage-900', !isZenDark);
+      overlay.classList.toggle('bg-[#171D18]', isZenDark);
+      overlay.classList.toggle('text-sage-100', isZenDark);
+      btn.innerHTML = isZenDark
+        ? `<i data-lucide="sun" class="w-3.5 h-3.5"></i><span>밝은 아이보리 전환</span>`
+        : `<i data-lucide="moon" class="w-3.5 h-3.5"></i><span>다크 배경 전환</span>`;
+      refreshIcons();
+    }
+
+    // 키보드 단축키
+    document.addEventListener('keydown', (e) => {
+      if (!currentUser || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') {
+        closeZenFocusOverlay();
+        closeSettingsModal();
+        hideFoodResults();
+        return;
+      }
+      const el = document.activeElement;
+      const tag = el ? el.tagName.toLowerCase() : '';
+      // 글자를 입력하는 칸에서는 단축키를 쓰지 않음 (슬라이더·체크박스·버튼 위에서는 사용 가능)
+      const nonTextInputs = ['range', 'checkbox', 'radio', 'button', 'submit', 'file', 'color'];
+      const isTyping = tag === 'textarea' || tag === 'select' || (el && el.isContentEditable) ||
+        (tag === 'input' && !nonTextInputs.includes((el.type || '').toLowerCase()));
+      if (isTyping) return;
+      if (!document.getElementById('settings-modal').classList.contains('hidden')) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (el && el !== document.body && (tag === 'button' || tag === 'input')) el.blur(); // 버튼·체크박스가 함께 눌리는 문제 방지
+        toggleTimer();
+      } else if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') {
+        e.preventDefault();
+        toggleMasterMute();
+      }
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+      if (currentUser && getStudiedSecondsSoFar() >= 60) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 7. FOOD DATABASE SEARCH (foods.js, 100g 기준)
+    // -------------------------------------------------------------------------
+    let FOOD_INDEX = null; // [{ n, key, k, c, p, f, m, est }]
+
+    function normalizeKey(s) { return String(s).toLowerCase().replace(/[\s_()\[\]\-·,./]/g, ''); }
+
+    function ensureFoodDB() {
+      if (FOOD_INDEX) return true;
+      const raw = window.FOOD_DB;
+      const badge = document.getElementById('food-db-badge');
+      if (!Array.isArray(raw)) {
+        if (badge) badge.textContent = '음식 DB 불러오는 중…';
+        return false;
+      }
+      FOOD_INDEX = raw.filter(x => x && x.n).map(x => {
+        const g = Number(x.g) || 100;
+        const scale = 100 / g; // 모든 값을 100g 기준으로 통일
+        let k = (Number(x.k) || 0) * scale;
+        const c = (Number(x.c) || 0) * scale;
+        const p = (Number(x.p) || 0) * scale;
+        const f = (Number(x.f) || 0) * scale;
+        let est = false;
+        if (k <= 0 && (c + p + f) > 0) { k = 4 * c + 4 * p + 9 * f; est = true; }
+        // 칼로리에 비해 탄·단·지 합이 너무 작으면 DB에서 성분 값이 빠진 것으로 표시
+        const macroKcal = 4 * c + 4 * p + 9 * f;
+        const missing = k > 0 && (k - macroKcal) > Math.max(30, k * 0.35);
+        return { n: String(x.n), key: normalizeKey(x.n), k: round1(k), c: round1(c), p: round1(p), f: round1(f), m: missing, est };
+      });
+      if (badge) badge.textContent = `음식 DB ${FOOD_INDEX.length.toLocaleString('ko-KR')}종`;
+      const authText = document.getElementById('auth-food-count-text');
+      if (authText) authText.textContent = `음식 영양성분 DB ${FOOD_INDEX.length.toLocaleString('ko-KR')}종 검색으로 칼로리·탄단지 계산`;
+      return true;
+    }
+
+    function searchFoods(query, limit = 40) {
+      if (!ensureFoodDB()) return null;
+      const q = normalizeKey(query);
+      if (!q) return [];
+      const starts = [], contains = [];
+      for (const item of FOOD_INDEX) {
+        const i = item.key.indexOf(q);
+        if (i === 0) starts.push(item);
+        else if (i > 0) contains.push(item);
+      }
+      const byLen = (a, b) => a.key.length - b.key.length || a.n.localeCompare(b.n, 'ko');
+      starts.sort(byLen);
+      contains.sort(byLen);
+      return { total: starts.length + contains.length, items: starts.concat(contains).slice(0, limit) };
+    }
+
+    let lastSearchResults = [];
+    let searchDebounce = null;
+    function onFoodSearchInput() {
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(renderFoodResults, 120);
+    }
+
+    function renderFoodResults() {
+      const input = document.getElementById('food-search-input');
+      const box = document.getElementById('food-search-results');
+      const q = input.value.trim();
+      if (!q) { hideFoodResults(); return; }
+      const res = searchFoods(q);
+      if (res === null) {
+        box.innerHTML = `<p class="px-4 py-3 text-xs text-[#5A695D]">음식 DB를 불러오는 중입니다. 잠시 후 다시 입력해 주세요.</p>`;
+        box.classList.remove('hidden');
+        return;
+      }
+      lastSearchResults = res.items;
+      if (!res.items.length) {
+        box.innerHTML = `<p class="px-4 py-3 text-xs text-[#5A695D]">‘${esc(q)}’에 맞는 음식이 없습니다. 다른 이름으로 찾거나 아래 칸에 직접 입력하세요.</p>`;
+      } else {
+        box.innerHTML = res.items.map((it, idx) => `
+          <button type="button" data-idx="${idx}" onmousedown="event.preventDefault()" onclick="addFoodFromResult(${idx})"
+            class="food-result w-full text-left px-4 py-2.5 hover:bg-sage-50 focus:bg-sage-50 focus:outline-none border-b border-ivory-border last:border-0 flex items-center justify-between gap-3">
+            <span class="text-sm text-sage-900 min-w-0 truncate">${esc(it.n)}${it.m ? ' <span class="text-amber-700 text-[11px]">⚠</span>' : ''}</span>
+            <span class="text-[11px] text-[#5A695D] tabular-nums shrink-0">${fmtNum(it.k)} kcal${it.est ? '(추정)' : ''} · 탄${fmtNum(it.c)} 단${fmtNum(it.p)} 지${fmtNum(it.f)}</span>
+          </button>`).join('') +
+          (res.total > res.items.length ? `<p class="px-4 py-2 text-[11px] text-[#5A695D] bg-ivory-bg">검색 결과 ${res.total.toLocaleString('ko-KR')}개 중 ${res.items.length}개 표시 · 더 자세히 입력하면 좁혀집니다.</p>` : '');
+      }
+      box.classList.remove('hidden');
+    }
+
+    function hideFoodResults() {
+      const box = document.getElementById('food-search-results');
+      if (box) box.classList.add('hidden');
+    }
+
+    function addFoodFromResult(idx) {
+      const it = lastSearchResults[idx];
+      if (!it) return;
+      mealFormState.items.push({ n: it.n, k: it.k, c: it.c, p: it.p, f: it.f, m: it.m, est: it.est, g: 100 });
+      const input = document.getElementById('food-search-input');
+      input.value = '';
+      hideFoodResults();
+      renderMealItems();
+      input.focus();
+    }
+
+    function renderMealItems() {
+      const list = document.getElementById('meal-items-list');
+      const items = mealFormState.items;
+      if (!items.length) {
+        list.innerHTML = `<p class="text-xs text-[#5A695D] text-center py-4 bg-ivory-bg rounded-2xl">위에서 음식을 검색해 담아 보세요.</p>`;
+      } else {
+        list.innerHTML = items.map((it, idx) => {
+          const r = it.g / 100;
+          return `
+          <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-ivory-bg border border-ivory-border">
+            <div class="flex-1 min-w-[140px]">
+              <p class="text-xs font-bold text-sage-900 truncate" title="${esc(it.n)}">${esc(it.n)}</p>
+              <p class="text-[11px] text-[#5A695D] tabular-nums">${fmtNum(it.k * r)} kcal · 탄 ${fmtNum(it.c * r)} / 단 ${fmtNum(it.p * r)} / 지 ${fmtNum(it.f * r)}g${it.m ? ' <span class="text-amber-700">⚠ 탄·지 값 없음</span>' : ''}</p>
+            </div>
+            <div class="flex items-center gap-1">
+              ${[0.5, 1, 1.5, 2].map(x => `<button type="button" onclick="setMealItemGrams(${idx}, ${x * 100})" class="px-1.5 py-1 rounded-md text-[11px] font-semibold ${it.g === x * 100 ? 'bg-sage-500 text-white' : 'bg-white border border-ivory-border text-sage-700 hover:border-sage-500'}">${x * 100}g</button>`).join('')}
+              <input type="number" min="1" max="3000" step="10" value="${it.g}" aria-label="섭취량(g)" onchange="setMealItemGrams(${idx}, this.value)"
+                class="w-16 px-2 py-1 rounded-md bg-white border border-ivory-border text-xs text-center font-bold tabular-nums focus:outline-none focus:border-sage-500" />
+              <span class="text-[11px] text-[#5A695D]">g</span>
+              <button type="button" onclick="removeMealItem(${idx})" aria-label="빼기" class="p-1 text-sage-400 hover:text-red-600"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>`;
+        }).join('');
+      }
+      syncTotalsFromItems();
+      refreshIcons();
+    }
+
+    function setMealItemGrams(idx, grams) {
+      const it = mealFormState.items[idx];
+      if (!it) return;
+      it.g = Math.min(3000, Math.max(1, Math.round(Number(grams) || 100)));
+      renderMealItems();
+    }
+
+    function removeMealItem(idx) {
+      mealFormState.items.splice(idx, 1);
+      renderMealItems();
+    }
+
+    function clearMealItems() {
+      mealFormState.items = [];
+      renderMealItems();
+    }
+
+    function syncTotalsFromItems() {
+      const items = mealFormState.items;
+      if (!items.length) return;
+      const sum = items.reduce((acc, it) => {
+        const r = it.g / 100;
+        acc.k += it.k * r; acc.c += it.c * r; acc.p += it.p * r; acc.f += it.f * r;
+        return acc;
+      }, { k: 0, c: 0, p: 0, f: 0 });
+      document.getElementById('meal-cal-input').value = Math.round(sum.k);
+      document.getElementById('meal-carb-input').value = round1(sum.c);
+      document.getElementById('meal-protein-input').value = round1(sum.p);
+      document.getElementById('meal-fat-input').value = round1(sum.f);
+      const nameInput = document.getElementById('meal-name-input');
+      if (!mealFormState.nameTouched) {
+        nameInput.value = items.map(it => it.n.replace(/_/g, ' ')).join(', ').slice(0, 80);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. MEAL PHOTO (같은 사진 → 지난번 음식 구성 복원)
+    // -------------------------------------------------------------------------
+    function getPhotoCache() {
+      try { return JSON.parse(safeGetItem(STORAGE_PHOTO_CACHE_KEY)) || {}; } catch (e) { return {}; }
+    }
+
+    function savePhotoCache(hash, entry) {
+      const cache = getPhotoCache();
+      cache[hash] = { ...entry, savedAt: Date.now() };
+      const keys = Object.keys(cache);
+      if (keys.length > 300) { // 너무 커지지 않게 오래된 것부터 정리
+        keys.sort((a, b) => (cache[a].savedAt || 0) - (cache[b].savedAt || 0)).slice(0, keys.length - 300).forEach(k => delete cache[k]);
+      }
+      safeSetItem(STORAGE_PHOTO_CACHE_KEY, JSON.stringify(cache));
+    }
+
+    function selectConditionEmoji(emoji, label) {
+      mealFormState.conditionEmoji = emoji;
+      mealFormState.conditionLabel = label;
+      document.querySelectorAll('.cond-emoji-btn').forEach(btn => {
+        btn.className = btn.dataset.emoji === emoji
+          ? 'cond-emoji-btn flex flex-col items-center justify-center p-2.5 rounded-2xl border-2 border-sage-500 bg-sage-50 text-sage-900 transition'
+          : 'cond-emoji-btn flex flex-col items-center justify-center p-2.5 rounded-2xl border border-ivory-border bg-ivory-bg hover:bg-sage-50/50 text-sage-700 transition';
+      });
+    }
+
+    function handleMealPhotoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (file) processMealImageFile(file);
+    }
+
+    function processMealImageFile(file) {
+      if (!file.type || !file.type.startsWith('image/')) {
+        showToast('이미지 파일만 올릴 수 있습니다.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => showToast('사진을 읽지 못했습니다.', 'error');
+      reader.onload = async (e) => {
+        const originalDataUrl = e.target.result;
+        let resized;
+        try {
+          resized = await resizeImageDataUrl(originalDataUrl, 320);
+        } catch (err) {
+          showToast('이 형식의 사진은 열 수 없습니다. (JPG·PNG 권장)', 'error');
+          return;
+        }
+        const imageHash = await sha256Hex(originalDataUrl);
+        mealFormState.imageDataUrl = resized;
+        mealFormState.imageHash = imageHash;
+
+        document.getElementById('meal-upload-placeholder').classList.add('hidden');
+        document.getElementById('meal-preview-container').classList.remove('hidden');
+        document.getElementById('meal-photo-preview').src = resized;
+
+        const status = document.getElementById('meal-photo-status');
+        const summary = document.getElementById('meal-photo-summary');
+        const cached = getPhotoCache()[imageHash];
+        if (cached && Array.isArray(cached.items) && cached.items.length) {
+          mealFormState.items = cached.items.map(it => ({ ...it }));
+          mealFormState.nameTouched = !!cached.name;
+          if (cached.name) document.getElementById('meal-name-input').value = cached.name;
+          renderMealItems();
+          status.innerHTML = `<i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>같은 사진 확인 · 지난 구성 불러옴</span>`;
+          summary.textContent = `지난번 이 사진으로 저장한 음식 ${cached.items.length}가지와 양을 그대로 불러왔습니다. 필요하면 고친 뒤 저장하세요.`;
+          showToast('같은 사진이 확인되어 지난번 음식 구성을 불러왔습니다.');
+        } else {
+          status.innerHTML = `<i data-lucide="image" class="w-3.5 h-3.5"></i><span>사진 첨부됨</span>`;
+          summary.textContent = '위에서 음식을 검색해 담고 저장하면, 다음에 같은 사진을 올릴 때 같은 구성이 자동으로 들어옵니다.';
+        }
+        refreshIcons();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resizeImageDataUrl(dataUrl, maxDim) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (!w || !h) return reject(new Error('empty image'));
+          const scale = Math.min(1, maxDim / Math.max(w, h));
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF'; // 투명 PNG가 검게 저장되지 않도록
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
+    function clearMealPhoto() {
+      mealFormState.imageDataUrl = null;
+      mealFormState.imageHash = null;
+      document.getElementById('meal-photo-input').value = '';
+      document.getElementById('meal-upload-placeholder').classList.remove('hidden');
+      document.getElementById('meal-preview-container').classList.add('hidden');
+      document.getElementById('meal-photo-preview').src = 'data:,';
+    }
+
+    function guessMealTypeByTime() {
+      const hour = new Date().getHours();
+      return hour < 10 ? '아침' : (hour < 15 ? '점심' : (hour < 21 ? '저녁' : '간식'));
+    }
+
+    function resetMealForm() {
+      document.getElementById('meal-entry-form').reset();
+      document.getElementById('meal-type-input').value = guessMealTypeByTime();
+      mealFormState.items = [];
+      mealFormState.nameTouched = false;
+      clearMealPhoto();
+      selectConditionEmoji('😊', '든든·상쾌');
+      ['meal-cal-input', 'meal-carb-input', 'meal-protein-input', 'meal-fat-input', 'meal-name-input'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('food-search-input').value = '';
+      hideFoodResults();
+      renderMealItems();
+    }
+
+    function saveMealEntry(e) {
+      e.preventDefault();
+      if (!currentUser) return;
+      const type = document.getElementById('meal-type-input').value;
+      const name = document.getElementById('meal-name-input').value.trim();
+      const calories = Math.max(0, Math.round(Number(document.getElementById('meal-cal-input').value) || 0));
+      const carb = Math.max(0, round1(document.getElementById('meal-carb-input').value));
+      const protein = Math.max(0, round1(document.getElementById('meal-protein-input').value));
+      const fat = Math.max(0, round1(document.getElementById('meal-fat-input').value));
+      const saveAsPreset = document.getElementById('meal-save-as-preset').checked;
+      if (!name) { showToast('식사 이름을 입력해 주세요.', 'error'); return; }
+
+      const meal = {
+        id: `meal_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        date: getTodayStr(),
+        type, name, calories, carb, protein, fat,
+        emoji: mealFormState.conditionEmoji,
+        conditionLabel: mealFormState.conditionLabel,
+        items: mealFormState.items.map(it => ({ n: it.n, g: it.g })),
+        image: mealFormState.imageDataUrl,
+        time: nowTimeStr()
+      };
+      currentUser.data.meals.push(meal);
+      if (saveAsPreset) {
+        currentUser.data.mealPresets.unshift({ id: `mp_${Date.now()}`, name, calories, carb, protein, fat });
+      }
+
+      if (!persistCurrentUser()) {
+        // 사진 때문에 용량이 넘쳤다면 사진 없이 다시 시도
+        if (meal.image) {
+          meal.image = null;
+          if (persistCurrentUser()) showToast('저장 공간이 부족해 사진은 빼고 식단만 저장했습니다.', 'error');
+          else { rollbackMeal(meal.id, saveAsPreset); return; }
+        } else { rollbackMeal(meal.id, saveAsPreset); return; }
+      } else {
+        showToast(`'${name}' (${calories.toLocaleString('ko-KR')} kcal) 식단이 저장되었습니다.`);
+      }
+
+      if (mealFormState.imageHash && mealFormState.items.length) {
+        savePhotoCache(mealFormState.imageHash, { items: mealFormState.items.map(it => ({ ...it })), name: mealFormState.nameTouched ? name : '' });
+      }
+      resetMealForm();
+      refreshAllUI();
+    }
+
+    function rollbackMeal(mealId, presetAdded) {
+      currentUser.data.meals = currentUser.data.meals.filter(m => m.id !== mealId);
+      if (presetAdded) currentUser.data.mealPresets.shift();
+    }
+
+    function addMealFromPreset(presetId) {
+      const preset = currentUser.data.mealPresets.find(p => p.id === presetId);
+      if (!preset) return;
+      currentUser.data.meals.push({
+        id: `meal_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        date: getTodayStr(),
+        type: guessMealTypeByTime(),
+        name: preset.name,
+        calories: preset.calories, carb: preset.carb, protein: preset.protein, fat: preset.fat,
+        emoji: mealFormState.conditionEmoji,
+        conditionLabel: mealFormState.conditionLabel,
+        image: null,
+        time: nowTimeStr()
+      });
+      if (persistCurrentUser()) showToast(`프리셋 '${preset.name}'을(를) 오늘 식단에 추가했습니다. (컨디션: ${mealFormState.conditionEmoji} ${mealFormState.conditionLabel})`);
+      refreshAllUI();
+    }
+
+    function deleteMealEntry(mealId) {
+      const meal = currentUser.data.meals.find(m => m.id === mealId);
+      if (!meal || !confirm(`'${meal.name}' 기록을 삭제할까요?`)) return;
+      currentUser.data.meals = currentUser.data.meals.filter(m => m.id !== mealId);
+      markDeleted(mealId);
+      persistCurrentUser();
+      refreshAllUI();
+      if (activeTab === 'calendar') renderAnalyticsCharts();
+      showToast('식사 기록이 삭제되었습니다.');
+    }
+
+    function deleteStudyLog(logId) {
+      const log = currentUser.data.studyLogs.find(s => s.id === logId);
+      if (!log || !confirm(`#${log.subject} ${formatDurationHM(log.seconds)} 기록을 삭제할까요?`)) return;
+      currentUser.data.studyLogs = currentUser.data.studyLogs.filter(s => s.id !== logId);
+      markDeleted(logId);
+      persistCurrentUser();
+      refreshAllUI();
+      if (activeTab === 'calendar') renderAnalyticsCharts();
+      showToast('공부 기록이 삭제되었습니다.');
+    }
+
+    function deleteMealPreset(presetId) {
+      const p = currentUser.data.mealPresets.find(x => x.id === presetId);
+      if (!p || !confirm(`'${p.name}' 프리셋을 삭제할까요?`)) return;
+      currentUser.data.mealPresets = currentUser.data.mealPresets.filter(x => x.id !== presetId);
+      markDeleted(presetId);
+      persistCurrentUser();
+      renderMealPresets();
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. UI REFRESH
+    // -------------------------------------------------------------------------
+    function refreshAllUI() {
+      if (!currentUser) return;
+      renderSubjects();
+      renderSoundPresets();
+      refreshTodayStudyFooter();
+      refreshMealNutritionSummary();
+      renderMealPresets();
+      renderTodayMealsTab();
+      renderCalendar();
+      renderSelectedDateDetail();
+      updateModeLabels();
+      updateTimerDisplays();
+      updateTimerButtonsUI();
+      refreshIcons();
+    }
+
+    function refreshTodayStudyFooter() {
+      if (!currentUser) return;
+      const today = getTodayStr();
+      const goals = currentUser.data.goals;
+      const totalSec = currentUser.data.studyLogs.filter(s => s.date === today).reduce((acc, s) => acc + s.seconds, 0);
+      const goalSec = Math.max(1, (Number(goals.studyHours) || 1) * 3600);
+      const pct = Math.round((totalSec / goalSec) * 100);
+      document.getElementById('timer-today-total-text').textContent = formatDurationHM(totalSec);
+      document.getElementById('timer-today-goal-text').textContent = `/ 목표 ${goals.studyHours}시간`;
+      document.getElementById('timer-today-pct-badge').textContent = `${pct}%`;
+    }
+
+    function pctOf(v, goal) { return Math.min(100, Math.max(0, goal > 0 ? (v / goal) * 100 : 0)); }
+
+    function refreshMealNutritionSummary() {
+      if (!currentUser) return;
+      const today = getTodayStr();
+      const goals = currentUser.data.goals;
+      const todayMeals = currentUser.data.meals.filter(m => m.date === today);
+      const sum = (k) => todayMeals.reduce((acc, m) => acc + (Number(m[k]) || 0), 0);
+      const sumCal = Math.round(sum('calories')), sumCarb = round1(sum('carb')), sumPro = round1(sum('protein')), sumFat = round1(sum('fat'));
+
+      document.getElementById('meal-gauge-cal-text').textContent = `${sumCal.toLocaleString('ko-KR')} / ${Number(goals.calories).toLocaleString('ko-KR')} kcal`;
+      const calBar = document.getElementById('meal-gauge-cal-bar');
+      calBar.style.width = `${pctOf(sumCal, goals.calories)}%`;
+      calBar.classList.toggle('bg-red-400', sumCal > goals.calories * 1.15);
+      calBar.classList.toggle('bg-sage-500', sumCal <= goals.calories * 1.15);
+      document.getElementById('meal-gauge-carb-text').textContent = `${fmtNum(sumCarb)} / ${goals.carb}g`;
+      document.getElementById('meal-gauge-carb-bar').style.width = `${pctOf(sumCarb, goals.carb)}%`;
+      document.getElementById('meal-gauge-protein-text').textContent = `${fmtNum(sumPro)} / ${goals.protein}g`;
+      document.getElementById('meal-gauge-protein-bar').style.width = `${pctOf(sumPro, goals.protein)}%`;
+      document.getElementById('meal-gauge-fat-text').textContent = `${fmtNum(sumFat)} / ${goals.fat}g`;
+      document.getElementById('meal-gauge-fat-bar').style.width = `${pctOf(sumFat, goals.fat)}%`;
+    }
+
+    function renderMealPresets() {
+      const container = document.getElementById('meal-presets-list');
+      const list = currentUser.data.mealPresets;
+      if (!list.length) {
+        container.innerHTML = `<p class="text-xs text-[#5A695D] text-center py-4 bg-ivory-bg rounded-2xl">프리셋이 없습니다. 식단 저장 시 ‘프리셋에도 등록’을 체크해 보세요.</p>`;
+        return;
+      }
+      container.innerHTML = list.map(p => `
+        <div class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-ivory-bg border border-ivory-border hover:border-sage-400 transition">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-sage-900 truncate">${esc(p.name)}</p>
+            <p class="text-[11px] text-[#5A695D] tabular-nums">${fmtNum(p.calories)} kcal · 탄 ${fmtNum(p.carb)}g / 단 ${fmtNum(p.protein)}g / 지 ${fmtNum(p.fat)}g</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="addMealFromPreset('${esc(p.id)}')" class="px-3 py-1.5 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold transition">+ 기록</button>
+            <button type="button" onclick="deleteMealPreset('${esc(p.id)}')" aria-label="프리셋 삭제" class="p-1.5 text-sage-400 hover:text-red-500 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>`).join('');
+      refreshIcons();
+    }
+
+    function renderTodayMealsTab() {
+      const today = getTodayStr();
+      const todayMeals = currentUser.data.meals.filter(m => m.date === today).sort((a, b) => String(b.time).localeCompare(String(a.time)));
+      const container = document.getElementById('meal-tab-today-list');
+      if (todayMeals.length === 0) {
+        container.innerHTML = `<p class="text-xs text-[#5A695D] text-center py-6 bg-ivory-bg rounded-2xl">오늘 기록된 식단이 아직 없습니다.</p>`;
+        return;
+      }
+      container.innerHTML = todayMeals.map(m => `
+        <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-ivory-bg border border-ivory-border">
+          <div class="flex items-center gap-3 min-w-0">
+            ${m.image && String(m.image).startsWith('data:image/')
+              ? `<img src="${esc(m.image)}" alt="" class="w-12 h-12 rounded-xl object-cover border border-ivory-border shrink-0" />`
+              : `<div class="w-12 h-12 rounded-xl bg-sage-100 text-sage-600 flex items-center justify-center text-lg shrink-0">🍽️</div>`}
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-white border border-ivory-border text-[10px] font-bold text-sage-700">${esc(m.type)}</span>
+                <span class="text-[11px] text-[#5A695D] tabular-nums">${esc(m.time)}</span>
+              </div>
+              <p class="text-xs font-bold text-sage-900 mt-0.5 truncate" title="${esc(m.name)}">${esc(m.name)}</p>
+              <p class="text-[11px] text-[#5A695D] tabular-nums">${fmtNum(m.calories)} kcal · 탄 ${fmtNum(m.carb)}g / 단 ${fmtNum(m.protein)}g / 지 ${fmtNum(m.fat)}g</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="px-2 py-1 rounded-full bg-white border border-ivory-border text-[11px] font-semibold whitespace-nowrap">${esc(m.emoji)} ${esc(m.conditionLabel)}</span>
+            <button type="button" onclick="deleteMealEntry('${esc(m.id)}')" aria-label="식사 기록 삭제" class="p-1.5 text-sage-400 hover:text-red-600 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>`).join('');
+      refreshIcons();
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. CALENDAR & CHARTS
+    // -------------------------------------------------------------------------
+    function changeCalendarMonth(delta) {
+      calendarState.month += delta;
+      if (calendarState.month < 0) { calendarState.month = 11; calendarState.year -= 1; }
+      else if (calendarState.month > 11) { calendarState.month = 0; calendarState.year += 1; }
+      renderCalendar();
+    }
+
+    function goCalendarToday() {
+      const now = new Date();
+      calendarState.year = now.getFullYear();
+      calendarState.month = now.getMonth();
+      calendarState.selectedDateStr = getTodayStr();
+      renderCalendar();
+      renderSelectedDateDetail();
+    }
+
+    function selectCalendarDate(dateStr) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
+      calendarState.selectedDateStr = dateStr;
+      renderCalendar();
+      renderSelectedDateDetail();
+    }
+
+    function renderCalendar() {
+      if (!currentUser) return;
+      const { year, month } = calendarState;
+      document.getElementById('calendar-month-title').textContent = `${year}년 ${month + 1}월`;
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayStr = getTodayStr();
+      const calGoal = Number(currentUser.data.goals.calories) || 2000;
+
+      // 날짜별 합계를 한 번에 계산
+      const studyByDate = {}, mealsByDate = {};
+      currentUser.data.studyLogs.forEach(s => { studyByDate[s.date] = (studyByDate[s.date] || 0) + s.seconds; });
+      currentUser.data.meals.forEach(m => { (mealsByDate[m.date] = mealsByDate[m.date] || []).push(m); });
+
+      let html = '';
+      for (let i = 0; i < firstDay; i++) html += `<div class="h-20 sm:h-24 rounded-2xl bg-ivory-bg/40"></div>`;
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const totalSec = studyByDate[dateStr] || 0;
+        const dayMeals = (mealsByDate[dateStr] || []).slice().sort((a, b) => String(a.time).localeCompare(String(b.time)));
+        const totalHrs = totalSec / 3600;
+        const totalCal = dayMeals.reduce((acc, m) => acc + m.calories, 0);
+
+        let bgClass = 'bg-ivory-bg text-sage-900';
+        if (totalHrs >= 6) bgClass = 'bg-sage-600 text-white';
+        else if (totalHrs >= 4) bgClass = 'bg-sage-400 text-white';
+        else if (totalHrs >= 2) bgClass = 'bg-sage-200 text-sage-900';
+        else if (totalHrs > 0) bgClass = 'bg-sage-100 text-sage-900';
+
+        const isSelected = dateStr === calendarState.selectedDateStr;
+        const isToday = dateStr === todayStr;
+        const calAchieved = totalCal > 0 && Math.abs(totalCal - calGoal) <= calGoal * 0.15;
+        const lastEmoji = dayMeals.length ? dayMeals[dayMeals.length - 1].emoji : '';
+
+        html += `
+          <button type="button" onclick="selectCalendarDate('${dateStr}')" aria-label="${month + 1}월 ${day}일"
+            class="h-20 sm:h-24 p-2 sm:p-2.5 rounded-2xl flex flex-col justify-between text-left transition relative ${bgClass} ${isSelected ? 'ring-2 ring-sage-900 ring-offset-2' : 'border border-ivory-border/70 hover:brightness-95'}">
+            <div class="flex items-center justify-between w-full">
+              <span class="text-xs font-bold ${isToday ? 'underline decoration-2' : ''}">${day}</span>
+              <div class="flex items-center gap-1">
+                ${lastEmoji ? `<span class="text-xs">${esc(lastEmoji)}</span>` : ''}
+                ${calAchieved ? `<span class="w-2 h-2 rounded-full bg-amber-400" title="목표 칼로리 달성"></span>` : ''}
+              </div>
+            </div>
+            <div>${totalSec > 0
+              ? `<span class="text-[10px] sm:text-[11px] font-bold block leading-tight tabular-nums">${formatDurationHM(totalSec)}</span>`
+              : `<span class="text-[10px] opacity-40">-</span>`}</div>
+          </button>`;
+      }
+      document.getElementById('calendar-days-grid').innerHTML = html;
+    }
+
+    function renderSelectedDateDetail() {
+      if (!currentUser) return;
+      const dateStr = calendarState.selectedDateStr;
+      const [y, m, d] = dateStr.split('-');
+      const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+      document.getElementById('selected-date-title').textContent = `${y}년 ${Number(m)}월 ${Number(d)}일 (${weekdays[parseLocalDate(dateStr).getDay()]})`;
+
+      const studies = currentUser.data.studyLogs.filter(s => s.date === dateStr);
+      const meals = currentUser.data.meals.filter(meal => meal.date === dateStr).sort((a, b) => String(a.time).localeCompare(String(b.time)));
+      const totalSec = studies.reduce((acc, s) => acc + s.seconds, 0);
+      const totalCal = meals.reduce((acc, meal) => acc + meal.calories, 0);
+
+      document.getElementById('selected-date-study-sum').textContent = formatDurationHM(totalSec);
+      document.getElementById('selected-date-cal-sum').textContent = `${Math.round(totalCal).toLocaleString('ko-KR')} kcal`;
+
+      const studyListEl = document.getElementById('selected-date-study-list');
+      studyListEl.innerHTML = studies.length === 0
+        ? `<p class="text-xs text-[#5A695D] py-3 px-3 bg-ivory-bg rounded-xl">기록된 공부 내역이 없습니다.</p>`
+        : studies.map(s => `
+          <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-ivory-bg border border-ivory-border text-xs">
+            <span class="font-bold text-sage-900 truncate">#${esc(s.subject)} ${s.timestamp ? `<span class="font-normal text-[#5A695D]">${esc(s.timestamp)}</span>` : ''}</span>
+            <span class="flex items-center gap-1.5 shrink-0">
+              <span class="font-semibold text-sage-700 tabular-nums">${formatDurationHM(s.seconds)}</span>
+              <button type="button" onclick="deleteStudyLog('${esc(s.id)}')" aria-label="공부 기록 삭제" class="p-1 text-sage-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+            </span>
+          </div>`).join('');
+
+      const mealListEl = document.getElementById('selected-date-meal-list');
+      mealListEl.innerHTML = meals.length === 0
+        ? `<p class="text-xs text-[#5A695D] py-3 px-3 bg-ivory-bg rounded-xl">기록된 식단 내역이 없습니다.</p>`
+        : meals.map(meal => `
+          <div class="p-3 rounded-xl bg-ivory-bg border border-ivory-border space-y-1">
+            <div class="flex items-start justify-between gap-2">
+              <span class="text-xs font-bold text-sage-900">[${esc(meal.type)}] ${esc(meal.name)}</span>
+              <span class="flex items-center gap-1 shrink-0">
+                <span class="text-xs font-semibold whitespace-nowrap">${esc(meal.emoji)} ${esc(meal.conditionLabel)}</span>
+                <button type="button" onclick="deleteMealEntry('${esc(meal.id)}')" aria-label="식사 기록 삭제" class="p-1 text-sage-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+              </span>
+            </div>
+            <p class="text-[11px] text-[#5A695D] tabular-nums">${esc(meal.time || '')} · ${fmtNum(meal.calories)} kcal (탄 ${fmtNum(meal.carb)}g / 단 ${fmtNum(meal.protein)}g / 지 ${fmtNum(meal.fat)}g)</p>
+          </div>`).join('');
+      refreshIcons();
+    }
+
+    function renderAnalyticsCharts() {
+      if (!currentUser || typeof Chart === 'undefined') return;
+      const studyLogs = currentUser.data.studyLogs;
+      const meals = currentUser.data.meals;
+
+      const weekdaySums = [0, 0, 0, 0, 0, 0, 0];
+      const weekdayDates = Array.from({ length: 7 }, () => new Set());
+      studyLogs.forEach(s => {
+        const day = parseLocalDate(s.date).getDay();
+        if (Number.isNaN(day)) return;
+        weekdaySums[day] += s.seconds / 3600;
+        weekdayDates[day].add(s.date);
+      });
+      const weekdayAvg = weekdaySums.map((sum, idx) => Number((sum / (weekdayDates[idx].size || 1)).toFixed(1)));
+
+      const baseOpts = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${c.parsed.y ?? c.parsed}시간` } } },
+        scales: { y: { beginAtZero: true, grid: { color: '#E8EFE8' }, ticks: { callback: (v) => `${v}h` } }, x: { grid: { display: false } } }
+      };
+
+      if (charts.weekday) charts.weekday.destroy();
+      charts.weekday = new Chart(document.getElementById('chart-weekday-study'), {
+        type: 'bar',
+        data: { labels: ['일', '월', '화', '수', '목', '금', '토'], datasets: [{ label: '평균 공부(시간)', data: weekdayAvg, backgroundColor: '#5F7A61', borderRadius: 8 }] },
+        options: baseOpts
+      });
+
+      const subjectMap = {};
+      studyLogs.forEach(s => { subjectMap[s.subject] = (subjectMap[s.subject] || 0) + s.seconds / 3600; });
+      const subLabels = Object.keys(subjectMap).sort((a, b) => subjectMap[b] - subjectMap[a]);
+      const subValues = subLabels.map(k => Number(subjectMap[k].toFixed(1)));
+      const palette = ['#5F7A61', '#7FA381', '#A8C4A9', '#3B4F3D', '#C5B38A', '#8CA399', '#D99B52', '#9FB09F', '#4B634D', '#CFE0CF'];
+
+      if (charts.subject) charts.subject.destroy();
+      charts.subject = new Chart(document.getElementById('chart-subject-ratio'), {
+        type: 'doughnut',
+        data: {
+          labels: subLabels.length ? subLabels : ['데이터 없음'],
+          datasets: [{ data: subValues.length ? subValues : [1], backgroundColor: subLabels.length ? subLabels.map((_, i) => palette[i % palette.length]) : ['#E2E8E2'], borderWidth: 2, borderColor: '#FFFFFF' }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: { enabled: subLabels.length > 0, callbacks: { label: (c) => ` ${c.label}: ${c.parsed}시간` } }
+          }
+        }
+      });
+
+      // 컨디션별: 그 컨디션을 기록한 '날'의 하루 공부 시간 평균 (같은 날 여러 끼는 한 번만 셈)
+      const dailyStudyMap = {};
+      studyLogs.forEach(s => { dailyStudyMap[s.date] = (dailyStudyMap[s.date] || 0) + s.seconds / 3600; });
+      const condKeys = ['든든·상쾌', '적당함', '식곤증', '과식·더부룩', '부족함'];
+      const condDates = Object.fromEntries(condKeys.map(k => [k, new Set()]));
+      meals.forEach(m => { if (condDates[m.conditionLabel]) condDates[m.conditionLabel].add(m.date); });
+      const condAvg = condKeys.map(k => {
+        const dates = Array.from(condDates[k]);
+        if (!dates.length) return 0;
+        return Number((dates.reduce((acc, d) => acc + (dailyStudyMap[d] || 0), 0) / dates.length).toFixed(1));
+      });
+
+      if (charts.condition) charts.condition.destroy();
+      charts.condition = new Chart(document.getElementById('chart-condition-correlation'), {
+        type: 'bar',
+        data: {
+          labels: ['😊 든든', '😋 적당', '😴 식곤증', '🤢 과식', '🤤 부족'],
+          datasets: [{ label: '해당일 평균 공부(시간)', data: condAvg, backgroundColor: ['#5F7A61', '#7FA381', '#D99B52', '#C96A5B', '#9FB09F'], borderRadius: 8 }]
+        },
+        options: baseOpts
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. SETTINGS, EXPORT / IMPORT
+    // -------------------------------------------------------------------------
+    function openSettingsModal() {
+      if (!currentUser) return;
+      const g = currentUser.data.goals;
+      document.getElementById('set-study-goal').value = g.studyHours;
+      document.getElementById('set-cal-goal').value = g.calories;
+      document.getElementById('set-carb-goal').value = g.carb;
+      document.getElementById('set-protein-goal').value = g.protein;
+      document.getElementById('set-fat-goal').value = g.fat;
+      updateStorageUsage();
+      document.getElementById('settings-modal').classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    function autoFillMacroGoals() {
+      const cal = Number(document.getElementById('set-cal-goal').value) || 2000;
+      document.getElementById('set-carb-goal').value = Math.round((cal * 0.5) / 4);
+      document.getElementById('set-protein-goal').value = Math.round((cal * 0.25) / 4);
+      document.getElementById('set-fat-goal').value = Math.round((cal * 0.25) / 9);
+    }
+
+    function saveUserGoals(e) {
+      e.preventDefault();
+      currentUser.data.goals = {
+        studyHours: Number(document.getElementById('set-study-goal').value),
+        calories: Number(document.getElementById('set-cal-goal').value),
+        carb: Number(document.getElementById('set-carb-goal').value),
+        protein: Number(document.getElementById('set-protein-goal').value),
+        fat: Number(document.getElementById('set-fat-goal').value)
+      };
+      touchField('goals');
+      persistCurrentUser();
+      closeSettingsModal();
+      refreshAllUI();
+      showToast('개인 목표 설정이 저장되었습니다.');
+    }
+
+    function updateStorageUsage() {
+      let bytes = 0;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('fn_')) bytes += (k.length + (localStorage.getItem(k) || '').length) * 2;
+        }
+      } catch (e) { /* ignore */ }
+      const photos = currentUser ? currentUser.data.meals.filter(m => m.image).length : 0;
+      document.getElementById('storage-usage-text').textContent =
+        `이 브라우저 저장 사용량: 약 ${(bytes / 1024 / 1024).toFixed(2)}MB / 약 5MB (사진 있는 식사 기록 ${photos}개)`;
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvCell(v) {
+      let s = String(v ?? '');
+      if (/^[=+\-@]/.test(s)) s = "'" + s; // 엑셀 수식 주입 방지
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+
+    function safeFileName(s) { return String(s).replace(/[^\p{L}\p{N}_.-]/gu, '_'); }
+
+    function exportDataCSV() {
+      if (!currentUser) return;
+      const rows = [['구분', '날짜', '시간', '항목/음식명', '공부시간(분)', '칼로리(kcal)', '탄수화물(g)', '단백질(g)', '지방(g)', '컨디션']];
+      currentUser.data.studyLogs.slice().sort((a, b) => (a.date + a.timestamp).localeCompare(b.date + b.timestamp)).forEach(s => {
+        rows.push(['공부', s.date, s.timestamp || '', s.subject, Math.round(s.seconds / 60), '', '', '', '', '']);
+      });
+      currentUser.data.meals.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).forEach(m => {
+        rows.push(['식단', m.date, m.time || '', `[${m.type}] ${m.name}`, '', m.calories, m.carb, m.protein, m.fat, `${m.emoji} ${m.conditionLabel}`]);
+      });
+      const csv = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `사색과기록_${safeFileName(currentUser.id)}_${getTodayStr()}.csv`);
+      showToast('엑셀(CSV) 파일이 다운로드되었습니다.');
+    }
+
+    function exportDataJSON() {
+      if (!currentUser) return;
+      const payload = { app: 'focus-nourish', version: 3, exportedAt: new Date().toISOString(), userId: currentUser.id, data: currentUser.data };
+      downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `사색과기록_백업_${safeFileName(currentUser.id)}_${getTodayStr()}.json`);
+      showToast('전체 데이터 JSON 백업이 다운로드되었습니다.');
+    }
+
+    function importDataJSON(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file || !currentUser) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        let parsed;
+        try { parsed = JSON.parse(reader.result); } catch (e) { showToast('JSON 파일을 읽을 수 없습니다.', 'error'); return; }
+        const data = parsed && parsed.data && parsed.data.goals ? parsed.data : (parsed && parsed.goals ? parsed : null);
+        if (!data) { showToast('이 앱의 백업 파일이 아닙니다.', 'error'); return; }
+        if (!confirm('백업 파일의 기록으로 현재 계정의 기록을 모두 바꿉니다. 계속할까요?')) return;
+        const prev = currentUser.data;
+        currentUser.data = normalizeUserData(data);
+        SYNC_FIELDS.forEach(touchField);
+        if (!persistCurrentUser()) { currentUser.data = prev; return; }
+        closeSettingsModal();
+        refreshAllUI();
+        if (activeTab === 'calendar') renderAnalyticsCharts();
+        showToast('백업을 불러왔습니다.');
+      };
+      reader.readAsText(file);
+    }
+
+    function removeAllMealPhotos() {
+      if (!currentUser) return;
+      const count = currentUser.data.meals.filter(m => m.image).length;
+      if (!count) { showToast('지울 사진이 없습니다.'); return; }
+      if (!confirm(`식사 기록에 붙은 사진 ${count}개를 지웁니다. (식단 기록은 남습니다) 계속할까요?`)) return;
+      currentUser.data.meals.forEach(m => { m.image = null; });
+      persistCurrentUser();
+      updateStorageUsage();
+      renderTodayMealsTab();
+      showToast(`사진 ${count}개를 지워 저장 공간을 확보했습니다.`);
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. INIT
+    // -------------------------------------------------------------------------
+    function bindEvents() {
+      const searchInput = document.getElementById('food-search-input');
+      searchInput.addEventListener('input', onFoodSearchInput);
+      searchInput.addEventListener('focus', () => { if (searchInput.value.trim()) renderFoodResults(); });
+      searchInput.addEventListener('blur', () => setTimeout(hideFoodResults, 150));
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (lastSearchResults.length && !document.getElementById('food-search-results').classList.contains('hidden')) addFoodFromResult(0);
+        } else if (e.key === 'ArrowDown') {
+          const first = document.querySelector('#food-search-results .food-result');
+          if (first) { e.preventDefault(); first.focus(); }
+        }
+      });
+      document.getElementById('food-search-results').addEventListener('keydown', (e) => {
+        const items = Array.from(document.querySelectorAll('#food-search-results .food-result'));
+        const i = items.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown' && i < items.length - 1) { e.preventDefault(); items[i + 1].focus(); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? items[i - 1] : searchInput).focus(); }
+      });
+
+      const dropzone = document.getElementById('meal-dropzone');
+      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-sage-500', 'bg-sage-50'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-sage-500', 'bg-sage-50'));
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-sage-500', 'bg-sage-50');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) processMealImageFile(e.dataTransfer.files[0]);
+      });
+
+      // 다른 탭에서 돌아왔을 때 화면/날짜 바로 갱신
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && currentUser) {
+          updateHeaderDate();
+          if (timerState.isRunning) timerTick();
+          if (audioEngine.ctx && audioEngine.isPlaying && audioEngine.ctx.state !== 'running') {
+            audioEngine.ctx.resume().catch(() => {});
+          }
+          pullFromCloud(false);
+        }
+      });
+      setInterval(() => { if (currentUser && !timerState.isRunning) updateHeaderDate(); }, 60000);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      bindEvents();
+      ensureFoodDB();
+      refreshIcons();
+      renderMealItems();
+      updateTimerDisplays();
+      const savedSessionId = safeGetItem(STORAGE_SESSION_KEY);
+      if (savedSessionId) {
+        const db = getUsersDB();
+        if (Object.prototype.hasOwnProperty.call(db, savedSessionId)) {
+          const u = db[savedSessionId];
+          if (u.id === 'sample_scholar') u.localOnly = true;
+          enterAppWithUser(u);
+        }
+      }
+      // 클라우드 연결이 준비되면 안내 문구를 바꾸고, 로그인 상태면 다른 기기 기록을 가져옴
+      cloudReady(15000).then(ok => {
+        if (!ok) return;
+        document.getElementById('auth-storage-badge').textContent = '☁ 여러 기기 동기화';
+        document.getElementById('reg-storage-note').textContent = '같은 아이디·비밀번호로 다른 기기(휴대폰·노트북)에서 로그인하면 기록이 이어집니다. 사진은 찍은 기기에만 저장됩니다.';
+        if (currentUser) { refreshSyncBadge(); pullFromCloud(false); }
+      });
+    });
+  </script>
+</body>
+</html>
