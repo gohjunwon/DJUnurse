@@ -37,6 +37,8 @@
           await authMod.setPersistence(auth, authMod.browserLocalPersistence);
           const db = fsMod.getFirestore(app);
           await auth.authStateReady();
+          // 인터넷이 끊기면 Firestore 저장이 끝없이 기다리므로 시간 제한을 둠
+          const withTimeout = (p, ms = 12000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.code = 'unavailable'; rej(e); }, ms))]);
           state.api = {
             async register(email, pw) { return (await authMod.createUserWithEmailAndPassword(auth, email, pw)).user.uid; },
             async signIn(email, pw) { return (await authMod.signInWithEmailAndPassword(auth, email, pw)).user.uid; },
@@ -48,11 +50,15 @@
               await authMod.updatePassword(u, newPw);
             },
             current() { const u = auth.currentUser; return u ? { uid: u.uid, email: u.email } : null; },
-            async load(uid) { const s = await fsMod.getDoc(fsMod.doc(db, 'users', uid)); return s.exists() ? s.data() : null; },
-            async save(uid, obj) { await fsMod.setDoc(fsMod.doc(db, 'users', uid), obj, { merge: true }); },
-            async getLock(key) { const s = await fsMod.getDoc(fsMod.doc(db, 'loginLocks', key)); return s.exists() ? s.data() : null; },
-            async setLock(key, obj) { await fsMod.setDoc(fsMod.doc(db, 'loginLocks', key), obj); },
-            async listAll() { const snap = await fsMod.getDocs(fsMod.collection(db, 'users')); return snap.docs.map(d => ({ uid: d.id, ...d.data() })); }
+            async load(uid) { const s = await withTimeout(fsMod.getDoc(fsMod.doc(db, 'users', uid))); return s.exists() ? s.data() : null; },
+            async save(uid, obj) {
+              // email: 이 문서가 어느 로그인 계정의 것인지 표시 (Firestore 규칙이 본인 주소인지 확인)
+              const email = auth.currentUser ? auth.currentUser.email : null;
+              await withTimeout(fsMod.setDoc(fsMod.doc(db, 'users', uid), { ...obj, email }, { merge: true }));
+            },
+            async getLock(key) { const s = await withTimeout(fsMod.getDoc(fsMod.doc(db, 'loginLocks', key)), 6000); return s.exists() ? s.data() : null; },
+            async setLock(key, obj) { await withTimeout(fsMod.setDoc(fsMod.doc(db, 'loginLocks', key), obj), 6000); },
+            async listAll() { const snap = await withTimeout(fsMod.getDocs(fsMod.collection(db, 'users')), 20000); return snap.docs.map(d => ({ uid: d.id, ...d.data() })); }
           };
           state.enabled = true;
           return true;
@@ -64,7 +70,7 @@
 <body class="min-h-screen flex flex-col bg-ivory-bg text-sage-900 font-sans selection:bg-sage-200 selection:text-sage-900">
 
   <!-- Toast Notification Container -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
+  <div id="toast-container" class="fixed bottom-5 left-5 right-5 sm:left-auto z-[60] flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
 
   <!-- ===================================================================== -->
   <!-- 1. AUTHENTICATION SCREEN                                              -->
@@ -77,7 +83,7 @@
         <div class="relative z-10">
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium mb-6 backdrop-blur-sm">
             <i data-lucide="leaf" class="w-3.5 h-3.5"></i>
-            <span>노트북 전용 개인 루틴 공간</span>
+            <span>공부 · 식단 개인 루틴 공간</span>
           </div>
           <h1 class="text-3xl font-bold tracking-tight leading-snug mb-3">
             대전대 간호 26<br/>
@@ -113,14 +119,14 @@
       <div class="md:col-span-7 p-8 md:p-10 flex flex-col justify-center bg-ivory-card">
         <div class="flex items-center justify-between gap-3 mb-6">
           <div class="flex gap-2 p-1 bg-ivory-bg rounded-xl border border-ivory-border w-fit">
-            <button id="tab-login-btn" type="button" onclick="switchAuthMode('login')" class="px-5 py-2 rounded-lg text-sm font-semibold bg-white text-sage-900 shadow-sm transition">
+            <button id="tab-login-btn" type="button" onclick="switchAuthMode('login')" class="whitespace-nowrap px-5 py-2 rounded-lg text-sm font-semibold bg-white text-sage-900 shadow-sm transition">
               로그인
             </button>
-            <button id="tab-register-btn" type="button" onclick="switchAuthMode('register')" class="px-5 py-2 rounded-lg text-sm font-medium text-[#5A695D] hover:text-sage-900 transition">
+            <button id="tab-register-btn" type="button" onclick="switchAuthMode('register')" class="whitespace-nowrap px-5 py-2 rounded-lg text-sm font-medium text-[#5A695D] hover:text-sage-900 transition">
               회원가입
             </button>
           </div>
-          <span id="auth-storage-badge" class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-sage-100 text-sage-700 text-right">
+          <span id="auth-storage-badge" class="hidden sm:inline text-[11px] font-medium px-2.5 py-1 rounded-full bg-sage-100 text-sage-700 text-right whitespace-nowrap">
             이 브라우저에 저장
           </span>
         </div>
@@ -136,7 +142,7 @@
             </div>
           </div>
           <div>
-            <label for="login-pw" class="block text-xs font-semibold text-sage-700 mb-1.5">비밀번호 (Password)</label>
+            <label for="login-pw" class="block text-xs font-semibold text-sage-700 mb-1.5">비밀번호</label>
             <div class="relative">
               <i data-lucide="lock" class="w-4 h-4 text-sage-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
               <input type="password" id="login-pw" required autocomplete="current-password" placeholder="비밀번호를 입력하세요"
@@ -231,16 +237,16 @@
         <nav class="flex items-center gap-1.5 bg-ivory-bg p-1.5 rounded-2xl border border-ivory-border order-3 lg:order-none w-full lg:w-auto overflow-x-auto">
           <button type="button" onclick="switchMainTab('timer')" data-tab="timer" class="nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-white text-sage-900 shadow-sm transition whitespace-nowrap">
             <i data-lucide="timer" class="w-4 h-4 text-sage-500"></i>
-            <span>1. 공부 타이머 &amp; 사운드</span>
+            <span class="sm:hidden">타이머</span><span class="hidden sm:inline">1. 공부 타이머 &amp; 사운드</span>
             <span id="nav-timer-indicator" class="hidden w-2 h-2 rounded-full bg-sage-500 animate-pulse"></span>
           </button>
           <button type="button" onclick="switchMainTab('meal')" data-tab="meal" class="nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-[#5A695D] hover:text-sage-900 transition whitespace-nowrap">
             <i data-lucide="utensils" class="w-4 h-4"></i>
-            <span>2. 식사량 &amp; 영양 기록</span>
+            <span class="sm:hidden">식단</span><span class="hidden sm:inline">2. 식사량 &amp; 영양 기록</span>
           </button>
           <button type="button" onclick="switchMainTab('calendar')" data-tab="calendar" class="nav-tab-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-[#5A695D] hover:text-sage-900 transition whitespace-nowrap">
             <i data-lucide="calendar-days" class="w-4 h-4"></i>
-            <span>3. 달력 &amp; 데이터 리포트</span>
+            <span class="sm:hidden">달력</span><span class="hidden sm:inline">3. 달력 &amp; 데이터 리포트</span>
           </button>
         </nav>
 
@@ -304,7 +310,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <span class="text-xs font-semibold text-[#5A695D]">공부 과목 / 카테고리</span>
                   <form class="flex items-center gap-1" onsubmit="event.preventDefault(); addSubjectTag();">
-                    <input type="text" id="new-subject-input" maxlength="20" placeholder="새 과목 추가" class="w-28 px-2.5 py-1 text-xs bg-ivory-bg border border-ivory-border rounded-lg focus:outline-none focus:border-sage-500" />
+                    <input type="text" id="new-subject-input" aria-label="새 과목 이름" maxlength="20" placeholder="새 과목 추가" class="w-28 px-2.5 py-1 text-xs bg-ivory-bg border border-ivory-border rounded-lg focus:outline-none focus:border-sage-500" />
                     <button type="submit" class="px-2.5 py-1 bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold rounded-lg transition">추가</button>
                   </form>
                 </div>
@@ -338,7 +344,7 @@
             <div class="space-y-4 mt-2">
               <div class="grid grid-cols-12 gap-2.5">
                 <button type="button" id="main-timer-toggle-btn" onclick="toggleTimer()" class="col-span-6 py-3.5 bg-sage-500 hover:bg-sage-600 text-white font-bold rounded-2xl text-sm shadow-sm transition flex items-center justify-center gap-2">
-                  <i data-lucide="play" class="w-4 h-4"></i><span>공부 시작<span class="hidden sm:inline"> (Space)</span></span>
+                  <i data-lucide="play" class="w-4 h-4"></i><span>공부 시작<span class="hidden sm:inline"><span class="kbd-hint"> (Space)</span></span></span>
                 </button>
                 <button type="button" onclick="saveAndResetTimer()" class="col-span-4 py-3.5 whitespace-nowrap bg-sage-100 hover:bg-sage-200 text-sage-900 font-semibold rounded-2xl text-sm transition flex items-center justify-center gap-1.5">
                   <i data-lucide="circle-check" class="w-4 h-4 text-sage-700"></i><span>기록 저장</span>
@@ -404,7 +410,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <span class="text-xs font-bold text-sage-800">사운드 믹싱 프리셋 (클릭 시 즉시 재생)</span>
                   <form class="flex items-center gap-1.5" onsubmit="event.preventDefault(); saveCurrentSoundPreset();">
-                    <input type="text" id="new-sound-preset-name" maxlength="20" placeholder="새 프리셋 이름" class="w-32 px-2.5 py-1.5 text-xs bg-ivory-bg border border-ivory-border rounded-xl focus:outline-none focus:border-sage-500" />
+                    <input type="text" id="new-sound-preset-name" aria-label="새 사운드 프리셋 이름" maxlength="20" placeholder="새 프리셋 이름" class="w-32 px-2.5 py-1.5 text-xs bg-ivory-bg border border-ivory-border rounded-xl focus:outline-none focus:border-sage-500" />
                     <button type="submit" class="px-3 py-1.5 bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold rounded-xl transition">현재 비율 저장</button>
                   </form>
                 </div>
@@ -806,7 +812,7 @@
   <!-- ===================================================================== -->
   <!-- 3. ZEN FOCUS OVERLAY                                                  -->
   <!-- ===================================================================== -->
-  <div id="zen-focus-overlay" class="fixed inset-0 z-50 hidden bg-ivory-bg text-sage-900 flex flex-col justify-between p-8 transition-colors duration-300">
+  <div id="zen-focus-overlay" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden bg-ivory-bg text-sage-900 flex flex-col justify-between p-8 transition-colors duration-300">
     <div class="flex flex-wrap items-center justify-between gap-3 max-w-5xl w-full mx-auto">
       <div class="flex items-center gap-3">
         <span id="zen-subject-badge" class="px-3.5 py-1.5 rounded-full bg-sage-500 text-white text-xs font-semibold">전공 공부</span>
@@ -817,7 +823,7 @@
           <i data-lucide="moon" class="w-3.5 h-3.5"></i><span>다크 배경 전환</span>
         </button>
         <button type="button" onclick="closeZenFocusOverlay()" class="px-4 py-2 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-          <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i><span>나가기 (ESC)</span>
+          <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i><span>나가기<span class="kbd-hint"> (ESC)</span></span>
         </button>
       </div>
     </div>
@@ -841,10 +847,10 @@
 
       <div class="flex flex-wrap items-center justify-center gap-4 mt-8">
         <button type="button" id="zen-toggle-btn" onclick="toggleTimer()" class="px-8 py-3.5 rounded-2xl bg-sage-500 hover:bg-sage-600 text-white font-bold text-sm shadow-lg transition flex items-center gap-2">
-          <i data-lucide="play" class="w-4 h-4"></i><span>시작하기 (Space)</span>
+          <i data-lucide="play" class="w-4 h-4"></i><span>시작하기<span class="kbd-hint"> (Space)</span></span>
         </button>
         <button type="button" id="zen-mute-btn" onclick="toggleMasterMute()" class="px-5 py-3.5 rounded-2xl border border-sage-400/50 bg-white/80 text-sage-900 font-semibold text-sm transition flex items-center gap-2">
-          <i data-lucide="volume-2" class="w-4 h-4"></i><span>배경음 음소거 (M)</span>
+          <i data-lucide="volume-2" class="w-4 h-4"></i><span>배경음 음소거<span class="kbd-hint"> (M)</span></span>
         </button>
       </div>
     </div>
@@ -855,7 +861,7 @@
   <!-- ===================================================================== -->
   <!-- 3-1. FEEDBACK MODAL (불편사항 보내기)                                  -->
   <!-- ===================================================================== -->
-  <div id="feedback-modal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeFeedbackModal()">
+  <div id="feedback-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeFeedbackModal()">
     <div class="bg-ivory-card rounded-3xl border border-ivory-border max-w-lg w-full p-7 shadow-2xl animate-fade-in max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between pb-4 border-b border-ivory-border">
         <h3 class="font-bold text-lg text-sage-900">불편사항 · 건의 보내기</h3>
@@ -890,7 +896,7 @@
   <!-- ===================================================================== -->
   <!-- 4. SETTINGS / BACKUP MODAL                                            -->
   <!-- ===================================================================== -->
-  <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeSettingsModal()">
+  <div id="settings-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeSettingsModal()">
     <div class="bg-ivory-card rounded-3xl border border-ivory-border max-w-lg w-full p-7 shadow-2xl animate-fade-in max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between pb-4 border-b border-ivory-border">
         <h3 class="font-bold text-lg text-sage-900">개인 목표 설정 &amp; 데이터 백업</h3>
@@ -951,8 +957,8 @@
       <div class="mt-6 pt-5 border-t border-ivory-border">
         <span class="block text-xs font-bold text-sage-800 mb-2">내 전화번호 <span class="font-normal text-[#5A695D]">(관리자 연락용)</span></span>
         <form onsubmit="event.preventDefault(); submitPhone();" class="flex gap-2">
-          <input type="tel" id="set-phone" inputmode="numeric" maxlength="13" placeholder="010-1234-5678" oninput="this.value = formatPhone(this.value)" class="flex-1 px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
-          <button type="submit" class="px-4 py-2 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-xs transition">저장</button>
+          <input type="tel" id="set-phone" aria-label="내 전화번호" inputmode="numeric" maxlength="13" placeholder="010-1234-5678" oninput="this.value = formatPhone(this.value)" class="flex-1 min-w-0 px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          <button type="submit" class="shrink-0 whitespace-nowrap px-4 py-2 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-xs transition">저장</button>
         </form>
       </div>
 
@@ -1117,22 +1123,22 @@
     }
 
     // 저장 실패(용량 초과 등)를 알려 데이터가 조용히 사라지지 않게 함
-    function saveUsersDB(db) {
+    function saveUsersDB(db, opts = {}) {
       const ok = safeSetItem(STORAGE_USERS_KEY, JSON.stringify(db));
-      if (!ok) {
+      if (!ok && !opts.silent) {
         showToast('브라우저 저장 공간이 부족해 저장하지 못했습니다. ‘목표 · 백업’에서 JSON 백업 후 기록 사진을 지워 주세요.', 'error');
       }
       return ok;
     }
 
     // changed=false: 화면 정리용 저장(실제 기록 변경 아님) → 동기화 시각을 바꾸지 않음
-    function persistCurrentUser(changed = true) {
+    function persistCurrentUser(changed = true, opts = {}) {
       if (!currentUser) return false;
       if (changed) currentUser.data.updatedAt = Date.now();
       const db = getUsersDB();
       const { localOnly, ...toStore } = currentUser;
       db[currentUser.id] = toStore;
-      const ok = saveUsersDB(db);
+      const ok = saveUsersDB(db, opts);
       safeSetItem(STORAGE_SESSION_KEY, currentUser.id);
       if (changed) scheduleCloudSave();
       return ok;
@@ -1192,8 +1198,13 @@
       return !!(api && currentUser && !currentUser.localOnly && currentUser.cloudUid && api.current() && api.current().uid === currentUser.cloudUid);
     }
 
+    let cloudDirty = false;      // 아직 클라우드에 올리지 못한 변경이 있음
+    let cloudSaving = null;      // 진행 중인 저장 (한 번에 하나씩)
+    let payloadWarned = false;
+
     function scheduleCloudSave() {
       if (!isCloudSession()) return;
+      cloudDirty = true;
       clearTimeout(cloudSaveTimer);
       setSyncBadge('pending');
       cloudSaveTimer = setTimeout(cloudSaveNow, 1200);
@@ -1204,21 +1215,48 @@
       return { ...data, meals: data.meals.map(m => ({ ...m, image: null })) };
     }
 
+    // 저장 직전에 클라우드 기록을 먼저 읽어 합친 뒤 올림 → 다른 기기에서 추가·삭제·변경한 내용을 덮어쓰지 않음
     async function cloudSaveNow() {
       clearTimeout(cloudSaveTimer);
       cloudSaveTimer = null;
       if (!isCloudSession()) return false;
-      try {
-        await cloudApi().save(currentUser.cloudUid, {
-          id: currentUser.id,
-          payload: JSON.stringify(dataForCloud(currentUser.data)),
-          updatedAt: currentUser.data.updatedAt || Date.now()
-        });
-        setSyncBadge('ok');
+      if (cloudSaving) { try { await cloudSaving; } catch (e) { /* 이전 저장 실패 */ } }
+      if (!isCloudSession()) return false;
+      const userAtStart = currentUser;
+      const api = cloudApi();
+      cloudSaving = (async () => {
+        const doc = await api.load(userAtStart.cloudUid); // 읽기에 실패하면 저장하지 않음(빈 기록으로 덮어쓰기 방지)
+        if (currentUser !== userAtStart) return false;
+        let remote = null;
+        if (doc && doc.payload) { try { remote = JSON.parse(doc.payload); } catch (e) { remote = null; } }
+        if (remote && typeof remote === 'object') {
+          const before = JSON.stringify(userAtStart.data);
+          const merged = normalizeUserData(mergeUserData(userAtStart.data, normalizeUserData(remote)));
+          merged.updatedAt = Math.max(userAtStart.data.updatedAt || 0, remote.updatedAt || 0);
+          if (JSON.stringify(merged) !== before) {
+            userAtStart.data = merged;
+            persistCurrentUser(false);
+            refreshAllUI();
+            if (activeTab === 'calendar') renderAnalyticsCharts();
+          }
+        }
+        const payload = JSON.stringify(dataForCloud(userAtStart.data));
+        if (payload.length > 700000 && !payloadWarned) {
+          payloadWarned = true;
+          showToast('기록이 많아 클라우드 저장 한도에 가까워지고 있습니다. 관리자에게 알려 주세요.', 'error');
+        }
+        await api.save(userAtStart.cloudUid, { id: userAtStart.id, payload, updatedAt: userAtStart.data.updatedAt || Date.now() });
         return true;
+      })();
+      try {
+        const ok = await cloudSaving;
+        if (ok) { cloudDirty = false; setSyncBadge('ok'); }
+        return ok;
       } catch (e) {
         setSyncBadge('error');
         return false;
+      } finally {
+        cloudSaving = null;
       }
     }
 
@@ -1402,15 +1440,46 @@
       ['subjects', 'studyLogs', 'meals', 'mealPresets', 'soundPresets'].forEach(k => {
         if (!Array.isArray(out[k])) out[k] = base[k];
       });
-      out.studyLogs = out.studyLogs.filter(s => s && typeof s.date === 'string').map(s => ({ ...s, seconds: Number(s.seconds) || 0, subject: String(s.subject ?? '기타') }));
-      out.meals = out.meals.filter(m => m && typeof m.date === 'string').map(m => ({
-        ...m,
-        name: String(m.name ?? ''),
-        calories: Number(m.calories) || 0, carb: Number(m.carb) || 0,
-        protein: Number(m.protein) || 0, fat: Number(m.fat) || 0,
-        emoji: m.emoji || '😊', conditionLabel: m.conditionLabel || '든든·상쾌'
-      }));
-      out.mealPresets = out.mealPresets.filter(p => p && p.id).map(p => ({ ...p, calories: Number(p.calories) || 0, carb: Number(p.carb) || 0, protein: Number(p.protein) || 0, fat: Number(p.fat) || 0 }));
+      // 날짜·숫자·글자 형식을 검사해 이상한 값(가져온 백업, 다른 기기 자료)이 화면을 깨뜨리지 않게 함
+      const okDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+      const num = (v, max) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : 0; };
+      const str = (v, def, max = 200) => String(v ?? def).slice(0, max);
+      const okTime = (t) => (typeof t === 'string' && /^\d{2}:\d{2}$/.test(t)) ? t : '';
+      const okImg = (v) => (typeof v === 'string' && v.startsWith('data:image/')) ? v : null;
+      const safeId = (v, fallback) => (typeof v === 'string' && v && v.length <= 80) ? v : fallback; // 아이디가 없으면 내용으로 항상 같은 값을 만듦
+      out.studyLogs = out.studyLogs.filter(s => s && okDate(s.date)).map(s => {
+        const seconds = Math.round(num(s.seconds, 86400));
+        const subject = str(s.subject, '기타', 40);
+        const timestamp = okTime(s.timestamp);
+        return { ...s, id: safeId(s.id, `st_${s.date}_${timestamp}_${seconds}_${subject}`), date: s.date, seconds, subject, timestamp };
+      });
+      out.meals = out.meals.filter(m => m && okDate(m.date)).map(m => {
+        const name = str(m.name, '', 120);
+        const time = okTime(m.time);
+        const calories = Math.round(num(m.calories, 20000));
+        return {
+          ...m,
+          id: safeId(m.id, `meal_${m.date}_${time}_${calories}_${name}`),
+          date: m.date, time, name, calories,
+          type: ['아침', '점심', '저녁', '간식'].includes(m.type) ? m.type : '간식',
+          carb: num(m.carb, 3000), protein: num(m.protein, 3000), fat: num(m.fat, 3000),
+          emoji: str(m.emoji || '😊', '😊', 8), conditionLabel: str(m.conditionLabel || '든든·상쾌', '든든·상쾌', 20),
+          items: Array.isArray(m.items) ? m.items.filter(it => it && it.n).slice(0, 30).map(it => ({ n: str(it.n, '', 120), g: Math.round(num(it.g, 3000)) })) : [],
+          image: okImg(m.image),
+          photoRemovedAt: okDate(m.photoRemovedAt) ? m.photoRemovedAt : (m.photoRemovedAt ? null : m.photoRemovedAt)
+        };
+      });
+      out.mealPresets = out.mealPresets.filter(p => p && p.id).map(p => ({ ...p, id: str(p.id, '', 80), name: str(p.name, '', 120), calories: num(p.calories, 20000), carb: num(p.carb, 3000), protein: num(p.protein, 3000), fat: num(p.fat, 3000) }));
+      out.subjects = out.subjects.filter(s => typeof s === 'string' && s.trim()).map(s => s.slice(0, 20));
+      out.soundPresets = out.soundPresets.filter(p => p && typeof p === 'object').map(p => ({ ...p, name: str(p.name, '프리셋', 20) }));
+      out.deletedIds = Array.isArray(out.deletedIds) ? out.deletedIds.filter(x => typeof x === 'string').slice(-3000) : [];
+      out.goals = {
+        studyHours: num(out.goals.studyHours, 24) || base.goals.studyHours,
+        calories: num(out.goals.calories, 10000) || base.goals.calories,
+        carb: num(out.goals.carb, 2000) || base.goals.carb,
+        protein: num(out.goals.protein, 1000) || base.goals.protein,
+        fat: num(out.goals.fat, 1000) || base.goals.fat
+      };
       if (!out.subjects.length) out.subjects = base.subjects.slice();
       return out;
     }
@@ -1425,8 +1494,8 @@
       const regBtn = document.getElementById('tab-register-btn');
       document.getElementById('auth-error-msg').classList.add('hidden');
       document.getElementById('reg-error-msg').classList.add('hidden');
-      const on = 'px-5 py-2 rounded-lg text-sm font-semibold bg-white text-sage-900 shadow-sm transition';
-      const off = 'px-5 py-2 rounded-lg text-sm font-medium text-[#5A695D] hover:text-sage-900 transition';
+      const on = 'whitespace-nowrap px-5 py-2 rounded-lg text-sm font-semibold bg-white text-sage-900 shadow-sm transition';
+      const off = 'whitespace-nowrap px-5 py-2 rounded-lg text-sm font-medium text-[#5A695D] hover:text-sage-900 transition';
       loginForm.classList.toggle('hidden', mode !== 'login');
       regForm.classList.toggle('hidden', mode === 'login');
       loginBtn.className = mode === 'login' ? on : off;
@@ -1445,6 +1514,12 @@
 
     async function readLock(id) {
       const key = await lockKeyFor(id);
+      // 관리자 학번은 서버 잠금을 쓰지 않음 → 남이 일부러 틀려 관리자를 못 들어오게 막을 수 없음 (이 기기에서만 잠김)
+      if (id === ADMIN_ID) {
+        const l = getLocalLocks()[key];
+        const live = l && !(l.lockedUntil && l.lockedUntil <= Date.now());
+        return { key, localOnly: true, fails: live ? Number(l.fails) || 0 : 0, lockedUntil: live ? Number(l.lockedUntil) || 0 : 0 };
+      }
       const local = getLocalLocks()[key] || { fails: 0, lockedUntil: 0 };
       let remote = null, remoteOk = false;
       const api = cloudApi();
@@ -1468,13 +1543,13 @@
       return { key, ...pick(local) };
     }
 
-    async function writeLock(key, state) {
+    async function writeLock(key, state, localOnly = false) {
       const obj = { fails: Math.round(state.fails), lockedUntil: Math.round(state.lockedUntil), updatedAt: Date.now() };
       const locks = getLocalLocks();
       if (obj.fails === 0 && obj.lockedUntil === 0) delete locks[key]; else locks[key] = obj;
       safeSetItem(STORAGE_LOCKS_KEY, JSON.stringify(locks));
       const api = cloudApi();
-      if (api && api.setLock) { try { await api.setLock(key, obj); } catch (e) { /* 클라우드 기록 실패 시 이 기기 기준으로만 */ } }
+      if (!localOnly && api && api.setLock) { try { await api.setLock(key, obj); } catch (e) { /* 클라우드 기록 실패 시 이 기기 기준으로만 */ } }
     }
 
     function lockMessage(lockedUntil) {
@@ -1488,15 +1563,15 @@
       const fails = lock.fails + 1;
       if (fails >= LOCK_MAX_FAILS) {
         const until = Date.now() + LOCK_MINUTES * 60000;
-        await writeLock(lock.key, { fails: LOCK_MAX_FAILS, lockedUntil: until });
+        await writeLock(lock.key, { fails: LOCK_MAX_FAILS, lockedUntil: until }, lock.localOnly);
         return lockMessage(until);
       }
-      await writeLock(lock.key, { fails, lockedUntil: 0 });
+      await writeLock(lock.key, { fails, lockedUntil: 0 }, lock.localOnly);
       return `학번 또는 비밀번호가 일치하지 않습니다. (남은 시도 ${LOCK_MAX_FAILS - fails}번)`;
     }
 
     async function clearLoginFailures(lock) {
-      if (lock && (lock.fails > 0 || lock.lockedUntil > 0)) await writeLock(lock.key, { fails: 0, lockedUntil: 0 });
+      if (lock && (lock.fails > 0 || lock.lockedUntil > 0)) await writeLock(lock.key, { fails: 0, lockedUntil: 0 }, lock.localOnly);
     }
 
     // ---- 전화번호 ----
@@ -1601,7 +1676,7 @@
       const phone = formatPhone(document.getElementById('reg-phone').value);
       if (!isValidPhone(phone)) return showErr('전화번호를 010-1234-5678 형식으로 입력해 주세요.');
       const db = getUsersDB();
-      if (id === ADMIN_ID) return showErr('사용할 수 없는 학번입니다.');
+      if (id === ADMIN_ID || id === 'sample_scholar') return showErr('사용할 수 없는 학번입니다.');
       if (Object.prototype.hasOwnProperty.call(db, id)) return showErr('이미 가입된 학번입니다. 학번을 다시 확인해 주세요.');
 
       setFormBusy(form, true);
@@ -1641,8 +1716,15 @@
       }
     }
 
+    let loginInFlight = false;
     async function handleLogin(e) {
       e.preventDefault();
+      if (loginInFlight) return; // 두 번 눌러 실패 횟수가 꼬이지 않게
+      loginInFlight = true;
+      try { await handleLoginInner(); } finally { loginInFlight = false; }
+    }
+
+    async function handleLoginInner() {
       const form = document.getElementById('login-form');
       const id = document.getElementById('login-id').value.trim();
       const pw = document.getElementById('login-pw').value;
@@ -1667,8 +1749,9 @@
         viaPhone = true;
       }
       const phoneMatches = (p) => !!p && String(p).replace(/\D/g, '') === phoneDigits;
+      // 전화번호로 여는 중에 틀리면: 무엇이 틀렸는지 알려 주지 않고, 잠금 시간도 다시 늘림(무제한 추측 방지)
       const fail = viaPhone
-        ? async () => showErr('학번·비밀번호·전화번호 중 맞지 않는 것이 있습니다. 다시 확인해 주세요.')
+        ? async () => { await registerLoginFailure(lock); showErr('학번·비밀번호·전화번호 중 맞지 않는 것이 있습니다. 잠금이 60분 연장되었습니다.'); }
         : async () => {
           const msg = await registerLoginFailure(lock);
           const nowLocked = msg.includes('로그인할 수 없습니다');
@@ -1697,7 +1780,7 @@
             uid = await api.signIn(email, pw);
           } catch (err) {
             if (isNetworkError(err)) {
-              if (!localOk) return showErr('인터넷 연결을 확인해 주세요. (이 기기에 저장된 학번이 아닙니다)');
+              if (!localOk) return user ? fail() : showErr('인터넷 연결을 확인해 주세요. (이 기기에 저장된 학번이 아닙니다)');
               if (viaPhone && !phoneMatches(user.phone)) return fail();
               clearLoginFailures(lock);
               phoneUnlockDone();
@@ -1713,6 +1796,10 @@
               uid = await api.register(email, pw);
             } catch (err2) {
               if (err2.code === 'auth/weak-password') {
+                if (viaPhone && !phoneMatches(user.phone)) return fail();
+                clearLoginFailures(lock);
+                phoneUnlockDone();
+                rememberLogin(id, pw);
                 enterAppWithUser(user);
                 setSyncBadge('local');
                 showToast('비밀번호가 6자보다 짧아 이 기기에서만 저장됩니다. 동기화하려면 6자 이상으로 새로 가입해 주세요.', 'error');
@@ -1737,9 +1824,9 @@
             user.passwordHash = await hashPassword(pw, user.salt);
             delete user.password;
           }
-          if (viaPhone && !phoneMatches((remoteProfile && remoteProfile.phone) || user.phone)) {
+          if (viaPhone && !phoneMatches((remoteProfile && remoteProfile.phone) || (user && user.phone))) {
             try { await api.signOut(); } catch (e2) { /* ignore */ }
-            return showErr('전화번호가 등록된 번호와 다릅니다. 전화번호가 없거나 바뀌었다면 관리자에게 잠금 해제를 요청하세요.');
+            return fail();
           }
           user.cloudUid = uid;
           if (remoteProfile && remoteProfile.phone) user.phone = remoteProfile.phone;
@@ -1820,9 +1907,9 @@
         await api.signIn(email, pw);
       } catch (err) {
         if (isNetworkError(err)) return showErr(cloudErrorMessage(err));
-        // 관리자 계정이 아직 없으면 처음 로그인할 때 만듦
-        try { await api.register(email, pw); }
-        catch (err2) { return err2.code === 'auth/email-already-in-use' ? fail() : showErr(cloudErrorMessage(err2)); }
+        if (err && err.code === 'auth/too-many-requests') return showErr(cloudErrorMessage(err));
+        // 관리자 계정은 Firebase 콘솔에서만 만듦 (아무나 먼저 만들어 차지하지 못하게 자동 생성하지 않음)
+        return fail();
       }
       clearLoginFailures(lock);
       rememberLogin(ADMIN_ID, pw);
@@ -1845,7 +1932,12 @@
       document.getElementById('admin-shell').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       switchAuthMode('login');
+      resetAuthScreenState();
+      document.getElementById('login-id').value = '';
       document.getElementById('login-pw').value = '';
+      document.getElementById('admin-stats').innerHTML = '';
+      document.getElementById('admin-detail-title').textContent = '사용자 상세';
+      document.getElementById('admin-feedback-badge').classList.add('hidden');
       restoreRememberedLogin();
       showToast('관리자 화면에서 로그아웃했습니다.');
     }
@@ -1868,24 +1960,42 @@
         const adminDoc = raw.find(d => me && d.uid === me.uid) || {};
         adminState.resolved = new Set(Array.isArray(adminDoc.resolvedFeedback) ? adminDoc.resolvedFeedback : []);
         adminState.feedback = [];
-        raw.filter(d => (d.id || (d.meta && d.meta.id)) !== ADMIN_ID).forEach(d => {
+        const others = raw.filter(d => !(me && d.uid === me.uid));
+        // 학생이 문서의 학번(id)을 마음대로 바꿔도 표시가 속지 않도록, 로그인 주소와 맞는지 확인
+        const verified = new Map();
+        for (const d of others) {
+          const sid = String(d.id || (d.meta && d.meta.id) || '');
+          verified.set(d.uid, !!(sid && d.email && d.email === await idToEmail(sid)));
+        }
+        const showId = (d) => {
+          const sid = String(d.id || (d.meta && d.meta.id) || '(알 수 없음)');
+          return verified.get(d.uid) ? sid : `${sid} ⚠확인필요`;
+        };
+        others.forEach(d => {
           (Array.isArray(d.feedback) ? d.feedback : []).forEach(f => {
-            if (f && f.id && f.at >= cutoffMs) adminState.feedback.push({ ...f, userId: d.id || (d.meta && d.meta.id) || '(알 수 없음)' });
+            if (f && typeof f === 'object' && f.id && Number(f.at) >= cutoffMs) {
+              adminState.feedback.push({ id: String(f.id), at: Number(f.at), category: String(f.category || '기타'), text: String(f.text || ''), device: String(f.device || ''), userId: showId(d) });
+            }
           });
         });
         adminState.feedback.sort((a, b) => b.at - a.at);
-        adminState.docs = raw.filter(d => (d.id || (d.meta && d.meta.id)) !== ADMIN_ID).map(d => {
+        const arr = (x) => Array.isArray(x) ? x : [];
+        const okDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && s >= cutoffStr;
+        adminState.docs = others.map(d => {
           let data = {};
           try { data = d.payload ? JSON.parse(d.payload) : {}; } catch (e) { data = {}; }
-          const meta = d.meta || {};
+          if (!data || typeof data !== 'object') data = {};
+          const meta = (d.meta && typeof d.meta === 'object') ? d.meta : {};
           return {
             uid: d.uid,
-            id: d.id || meta.id || '(알 수 없음)',
-            meta: { ...meta, loginLog: (meta.loginLog || []).filter(x => x && x.at >= cutoffMs) },
-            studyLogs: (data.studyLogs || []).filter(s => s && s.date >= cutoffStr),
-            meals: (data.meals || []).filter(m => m && m.date >= cutoffStr),
-            goals: data.goals || {},
-            phone: (d.profile && d.profile.phone) || ''
+            id: showId(d),
+            rawId: String(d.id || meta.id || ''),
+            verified: verified.get(d.uid),
+            meta: { ...meta, loginLog: arr(meta.loginLog).filter(x => x && Number(x.at) >= cutoffMs) },
+            studyLogs: arr(data.studyLogs).filter(s => s && okDate(s.date)),
+            meals: arr(data.meals).filter(m => m && okDate(m.date)),
+            goals: (data.goals && typeof data.goals === 'object') ? data.goals : {},
+            phone: String((d.profile && d.profile.phone) || '')
           };
         });
       } catch (e) {
@@ -2043,7 +2153,7 @@
                 <span class="font-semibold text-sage-900">${icon[f.category] || '💬'} ${esc(f.category || '기타')} · ${esc(f.userId)}</span>
                 <span class="flex items-center gap-2">
                   <span class="text-[#5A695D] tabular-nums">${fmtDateTime(f.at)} · ${esc(f.device || '')}</span>
-                  <button type="button" onclick="toggleFeedbackResolved('${esc(f.id)}')" class="px-2 py-1 rounded-lg text-[11px] font-semibold ${done ? 'bg-ivory-bg border border-ivory-border text-[#5A695D]' : 'bg-sage-500 text-white hover:bg-sage-600'}">${done ? '확인 취소' : '확인 완료'}</button>
+                  <button type="button" data-arg="${esc(f.id)}" onclick="toggleFeedbackResolved(this.dataset.arg)" class="px-2 py-1 rounded-lg text-[11px] font-semibold ${done ? 'bg-ivory-bg border border-ivory-border text-[#5A695D]' : 'bg-sage-500 text-white hover:bg-sage-600'}">${done ? '확인 취소' : '확인 완료'}</button>
                 </span>
               </div>
               <p class="mt-1.5 text-sage-900 whitespace-pre-wrap break-words">${esc(f.text)}</p>
@@ -2138,7 +2248,7 @@
       if (!r) return;
       const u = r.u;
       document.getElementById('admin-detail-title').textContent = `${u.id} 님의 최근 기록`;
-      setTimeout(() => renderAdminAccountBox(u.id), 0);
+      setTimeout(() => renderAdminAccountBox(u.rawId || u.id), 0);
       const byDate = {};
       u.studyLogs.forEach(s => { (byDate[s.date] = byDate[s.date] || { s: 0, meals: [] }).s += Number(s.seconds) || 0; });
       u.meals.forEach(m => { (byDate[m.date] = byDate[m.date] || { s: 0, meals: [] }).meals.push(m); });
@@ -2148,7 +2258,7 @@
             const x = byDate[d];
             const kcal = x.meals.reduce((a, m) => a + (Number(m.calories) || 0), 0);
             return `<div class="py-2 border-b border-ivory-border/70">
-              <div class="flex justify-between font-semibold text-sage-900"><span>${d}</span><span class="tabular-nums">공부 ${formatDurationHM(x.s)} · ${kcal.toLocaleString('ko-KR')} kcal</span></div>
+              <div class="flex justify-between font-semibold text-sage-900"><span>${esc(d)}</span><span class="tabular-nums">공부 ${formatDurationHM(x.s)} · ${kcal.toLocaleString('ko-KR')} kcal</span></div>
               ${x.meals.map(m => `<p class="mt-0.5">[${esc(m.type)}] ${esc(m.name)} · ${fmtNum(m.calories)} kcal ${esc(m.emoji || '')}${mealItemsText(m) ? ` <span class="text-sage-700">(${esc(mealItemsText(m))})</span>` : ''}</p>`).join('')}
             </div>`;
           }).join('')
@@ -2242,7 +2352,7 @@
         <div class="p-3 rounded-2xl bg-ivory-bg border border-ivory-border space-y-1.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span>로그인 상태: <b id="admin-lock-status" data-id="${esc(id)}" class="text-sage-900">${esc(lockText)}</b></span>
-            <button type="button" onclick="adminUnlock('${esc(id)}')" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold">잠금·실패 횟수 초기화</button>
+            <button type="button" data-arg="${esc(id)}" onclick="adminUnlock(this.dataset.arg)" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold">잠금·실패 횟수 초기화</button>
           </div>
           <div class="break-all">Firebase 계정 주소: <code class="text-sage-900">${esc(email)}</code></div>
           <p class="text-[11px]">남이 이 학번을 먼저 가입했다면: Firebase 콘솔 → Authentication에서 위 주소를 검색해 계정을 삭제하고, Firestore에서 이 사용자 문서를 지운 뒤 본인이 다시 가입하게 하세요.</p>
@@ -2251,7 +2361,8 @@
 
     function exportAdminCSV() {
       const rows = [['학번', '전화번호', '가입일', '마지막 로그인', '로그인 횟수', '최근 기기', '기록한 날', '하루 평균 공부(분)', '하루 평균 칼로리(kcal)']];
-      adminState.rows.forEach(r => rows.push([r.id, r.phone, r.createdAt ? formatDateStr(new Date(r.createdAt)) : '', fmtDateTime(r.lastLoginAt), r.loginCount, r.device, r.days, Math.round(r.avgStudySec / 60), r.avgCal]));
+      const blank = (v) => (v === '-' || v === null || v === undefined) ? '' : v;
+      adminState.rows.forEach(r => rows.push([r.id, blank(r.phone), r.createdAt ? formatDateStr(new Date(r.createdAt)) : '', blank(fmtDateTime(r.lastLoginAt)), r.loginCount, blank(r.device), r.days, Math.round(r.avgStudySec / 60), r.avgCal]));
       const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
       downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `대전대간호26_관리자_사용자요약_${getTodayStr()}.csv`);
     }
@@ -2281,7 +2392,17 @@
       return data;
     }
 
+    // 로그인 화면에 남은 흔적(전화번호 칸, 오류 문구)을 지워 다음 사람에게 보이지 않게 함
+    function resetAuthScreenState() {
+      const box = document.getElementById('phone-unlock-box');
+      if (box) box.classList.add('hidden');
+      const ph = document.getElementById('login-phone');
+      if (ph) ph.value = '';
+      ['auth-error-msg', 'reg-error-msg'].forEach(i => { const el = document.getElementById(i); if (el) el.classList.add('hidden'); });
+    }
+
     async function loginWithDemoAccount() {
+      resetAuthScreenState();
       const demoId = 'sample_scholar';
       const db = getUsersDB();
       // 이미 있는 샘플 계정은 덮어쓰지 않음 (체험 중 추가한 기록 보존)
@@ -2325,10 +2446,14 @@
     }
 
     async function handleLogout() {
-      if (timerState.isRunning) pauseTimer();
-      const unsaved = getStudiedSecondsSoFar();
+      const unsaved = getStudiedSecondsSoFar(); // 취소하면 타이머가 그대로 계속 돌도록 확인 먼저
       if (unsaved >= 60 && !confirm(`저장하지 않은 공부 시간 ${formatDurationHM(unsaved)}이 있습니다. 저장하지 않고 로그아웃할까요?`)) return;
-      if (cloudSaveTimer) await cloudSaveNow(); // 아직 올리지 못한 기록을 먼저 올림
+      if (timerState.isRunning) pauseTimer();
+      if (cloudDirty || cloudSaveTimer) {
+        // 아직 올리지 못한 기록을 먼저 올림 (인터넷이 없으면 5초만 기다리고 넘어감 — 기록은 이 기기에 남아 다음 로그인 때 올라감)
+        await Promise.race([cloudSaveNow(), new Promise(r => setTimeout(r, 5000))]);
+      }
+      cloudDirty = false;
       const api = cloudApi();
       if (api && api.current()) { try { await api.signOut(); } catch (e) { /* ignore */ } }
       setSyncBadge(null);
@@ -2339,6 +2464,7 @@
       closeFeedbackModal();
       myFeedbackCache = [];
       safeRemoveItem(STORAGE_SESSION_KEY);
+      resetAuthScreenState();
       currentUser = null;
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
@@ -2388,7 +2514,9 @@
     // 5. SOUND MIXER (제공된 MP3 파일 사용, 실패 시 합성음 대체)
     // -------------------------------------------------------------------------
     // 파일마다 녹음 크기가 달라(물소리가 약 10dB 작음) 비슷한 크기로 맞춤
-    const CHANNEL_TRIM = { white: 1.1, forest: 1.6, water: 1.5, fire: 1.6, rain: 1.5, night: 1.4, waves: 1.5, cafe: 1.5 };
+    // 모든 소리 파일을 같은 크기(-23 LUFS)로 맞춰 두었으므로 채널별 보정은 같게
+    const CHANNEL_TRIM = Object.fromEntries(CHANNELS.map(k => [k, 1.4]));
+    const MASTER_LEVEL = 0.7;
     const CROSSFADE_SEC = 1.5;
 
     const audioEngine = {
@@ -2397,7 +2525,7 @@
       isPlaying: false,
       isMuted: false,
       fallbackNotified: false,
-      channels: Object.fromEntries(CHANNELS.map(k => [k, { gain: null, volume: 0, buffer: null, loading: null, started: false, loopTimer: null, usingFallback: false }]))
+      channels: Object.fromEntries(CHANNELS.map(k => [k, { gain: null, volume: 0, buffer: null, loading: null, started: false, loopTimer: null, idleTimer: null, gen: 0, sources: new Set(), usingFallback: false }]))
     };
 
     // 아이폰: 무음(진동) 스위치가 켜져 있어도 소리가 나도록 '재생' 모드로 지정 (iOS 17 이상)
@@ -2432,10 +2560,9 @@
       if (!audioEngine.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return false;
-        setPlaybackAudioSession();
         const ctx = new AudioCtx();
         const master = ctx.createGain();
-        master.gain.value = audioEngine.isMuted ? 0 : 0.8;
+        master.gain.value = audioEngine.isMuted ? 0 : MASTER_LEVEL;
         // 여러 소리를 함께 켜도 찢어지지 않도록 리미터
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -6;
@@ -2443,8 +2570,12 @@
         limiter.ratio.value = 12;
         limiter.attack.value = 0.003;
         limiter.release.value = 0.25;
+        // 압축기가 스스로 키우는 만큼(약 2dB)을 되돌리고 여유를 둬 8개를 다 켜도 깨지지 않게
+        const out = ctx.createGain();
+        out.gain.value = 0.8;
         master.connect(limiter);
-        limiter.connect(ctx.destination);
+        limiter.connect(out);
+        out.connect(ctx.destination);
         audioEngine.ctx = ctx;
         audioEngine.masterGain = master;
       }
@@ -2493,6 +2624,7 @@
       if (ch.buffer) return Promise.resolve(ch.buffer);
       if (ch.loading) return ch.loading;
       const url = (window.SOUND_FILES || {})[name];
+      const loadGen = ch.gen;
       ch.loading = (url ? fetch(url).then(r => {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.arrayBuffer();
@@ -2505,7 +2637,7 @@
           }
           return createSynthBuffer(name);
         })
-        .then(buf => { ch.buffer = buf; return buf; });
+        .then(buf => { if (ch.gen === loadGen) ch.buffer = buf; return buf; }); // 그사이 꺼진 채널이면 메모리에 두지 않음
       return ch.loading;
     }
 
@@ -2536,11 +2668,37 @@
       g.connect(ch.gain);
       src.start(t);
       src.stop(t + dur + 0.05);
-      src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (e) { /* ignore */ } };
+      ch.sources.add(src);
+      src.onended = () => { ch.sources.delete(src); try { src.disconnect(); g.disconnect(); } catch (e) { /* ignore */ } };
 
       const nextAt = t + dur - xf;
       const delayMs = Math.max(200, (nextAt - ctx.currentTime - 4) * 1000);
-      ch.loopTimer = setTimeout(() => scheduleLoopSegment(name, nextAt), delayMs);
+      const gen = ch.gen;
+      ch.loopTimer = setTimeout(() => { if (ch.started && ch.gen === gen && ch.buffer) scheduleLoopSegment(name, nextAt); }, delayMs);
+    }
+
+    // 소리를 끈 채널은 재생과 메모리(풀어 둔 소리 데이터)를 정리 → 휴대폰 배터리·메모리 절약
+    function stopChannel(name) {
+      const ch = audioEngine.channels[name];
+      clearTimeout(ch.loopTimer);
+      ch.loopTimer = null;
+      ch.gen++;
+      ch.sources.forEach(s => { try { s.stop(); } catch (e) { /* 이미 멈춤 */ } });
+      ch.sources.clear();
+      ch.started = false;
+      ch.buffer = null;
+      ch.loading = null;
+      if (!CHANNELS.some(k => audioEngine.channels[k].started)) {
+        try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* ignore */ } // 다른 앱 음악을 막지 않게
+      }
+    }
+
+    function scheduleStopIfIdle(name) {
+      const ch = audioEngine.channels[name];
+      clearTimeout(ch.idleTimer);
+      ch.idleTimer = setTimeout(() => {
+        if (ch.started && (!audioEngine.isPlaying || ch.volume === 0)) stopChannel(name);
+      }, 1500); // 소리가 줄어든 뒤에 정리
     }
 
     function ensureChannelPlaying(name) {
@@ -2552,9 +2710,13 @@
         ch.gain.gain.value = 0;
         ch.gain.connect(audioEngine.masterGain);
       }
+      clearTimeout(ch.idleTimer);
       if (ch.started) return;
       ch.started = true;
+      setPlaybackAudioSession(); // 아이폰: 실제로 소리를 켤 때만 '재생' 모드 (무음 스위치와 상관없이 들리게)
+      const gen = ch.gen;
       loadChannelBuffer(name).then(() => {
+        if (!ch.started || ch.gen !== gen) return; // 그사이 꺼졌으면 시작하지 않음
         scheduleLoopSegment(name, ctx.currentTime + 0.05);
         applyChannelGain(name);
         updateSoundSourceNote();
@@ -2566,6 +2728,7 @@
       if (!ch.gain || !audioEngine.ctx) return;
       const target = audioEngine.isPlaying ? ch.volume * CHANNEL_TRIM[name] : 0;
       ch.gain.gain.setTargetAtTime(target, audioEngine.ctx.currentTime, 0.08);
+      if (target === 0 && ch.started) scheduleStopIfIdle(name);
     }
 
     function updateSoundSourceNote() {
@@ -2620,7 +2783,7 @@
 
     function setMuted(muted) {
       audioEngine.isMuted = muted;
-      if (audioEngine.ctx) audioEngine.masterGain.gain.setTargetAtTime(muted ? 0 : 0.8, audioEngine.ctx.currentTime, 0.05);
+      if (audioEngine.ctx) audioEngine.masterGain.gain.setTargetAtTime(muted ? 0 : MASTER_LEVEL, audioEngine.ctx.currentTime, 0.05);
     }
 
     function toggleMasterMute() {
@@ -2648,14 +2811,14 @@
         ? `<i data-lucide="volume-x" class="w-4 h-4 text-red-500"></i>`
         : `<i data-lucide="volume-2" class="w-4 h-4 text-sage-600"></i>`;
       document.getElementById('zen-mute-btn').innerHTML = audioEngine.isMuted
-        ? `<i data-lucide="volume-x" class="w-4 h-4"></i><span>음소거 해제 (M)</span>`
-        : `<i data-lucide="volume-2" class="w-4 h-4"></i><span>배경음 음소거 (M)</span>`;
+        ? `<i data-lucide="volume-x" class="w-4 h-4"></i><span>음소거 해제<span class="kbd-hint"> (M)</span></span>`
+        : `<i data-lucide="volume-2" class="w-4 h-4"></i><span>배경음 음소거<span class="kbd-hint"> (M)</span></span>`;
       refreshIcons();
     }
 
     function stopAllAmbientSounds() {
       audioEngine.isPlaying = false;
-      CHANNELS.forEach(ch => setChannelVolumeInternal(ch, 0));
+      CHANNELS.forEach(ch => { setChannelVolumeInternal(ch, 0); if (audioEngine.channels[ch].started) stopChannel(ch); });
       updateMasterAudioUI();
     }
 
@@ -2674,6 +2837,7 @@
 
     function playGentleAlarm(isPreview = false) {
       if (!unlockAndEnsureAudioContext()) return;
+      setPlaybackAudioSession(); // 아이폰 무음 스위치가 켜져 있어도 알람이 들리게
       const ctx = audioEngine.ctx;
       const now = ctx.currentTime + 0.02;
       const vol = Math.max(0.03, timerState.alarmVolume * 0.45);
@@ -2849,9 +3013,10 @@
 
     function getStudiedSecondsSoFar() {
       const v = currentTimerValue();
-      if (timerState.mode === 'stopwatch') return Math.floor(v);
-      if (timerState.mode === 'pomodoro') return timerState.pomoPhase === 'focus' ? Math.floor(timerState.pomoFocusMin * 60 - v) : 0;
-      return Math.floor(timerState.countdownInitialSeconds - v);
+      const clamp = (x, max) => Math.max(0, Math.min(max, Math.floor(x))); // 목표 시간보다 길게 기록되지 않게
+      if (timerState.mode === 'stopwatch') return Math.max(0, Math.floor(v));
+      if (timerState.mode === 'pomodoro') return timerState.pomoPhase === 'focus' ? clamp(timerState.pomoFocusMin * 60 - v, timerState.pomoFocusMin * 60) : 0;
+      return clamp(timerState.countdownInitialSeconds - v, timerState.countdownInitialSeconds);
     }
 
     function setTimerMode(mode) {
@@ -2932,11 +3097,12 @@
     }
 
     function handleCountdownFinished() {
+      const endMs = timerState.runStartedAt + timerState.runBaseValue * 1000; // 실제로 끝난 시각 (탭이 늦게 깨어나도 정확히)
       pauseTimer();
       playGentleAlarm(false);
       if (timerState.mode === 'pomodoro') {
         if (timerState.pomoPhase === 'focus') {
-          recordStudySeconds(timerState.pomoFocusMin * 60);
+          recordStudySeconds(timerState.pomoFocusMin * 60, Math.min(endMs, Date.now()));
           showToast(`뽀모도로 ${timerState.pomoFocusMin}분 집중 완료! 기록이 저장되었습니다. 이제 ${timerState.pomoBreakMin}분 쉬어 가세요.`);
           timerState.pomoPhase = 'break';
           timerState.remainingSeconds = timerState.pomoBreakMin * 60;
@@ -2946,12 +3112,14 @@
           timerState.remainingSeconds = timerState.pomoFocusMin * 60;
         }
       } else if (timerState.mode === 'countdown') {
-        recordStudySeconds(timerState.countdownInitialSeconds);
+        recordStudySeconds(timerState.countdownInitialSeconds, Math.min(endMs, Date.now()));
         showToast('목표 타이머가 끝나 공부 기록에 자동 저장되었습니다.');
         timerState.remainingSeconds = timerState.countdownInitialSeconds;
       }
+      timerState.lastShownSecond = -1;
       updateModeLabels();
       updateTimerDisplays();
+      updateTimerButtonsUI();
     }
 
     function saveAndResetTimer() {
@@ -2990,23 +3158,40 @@
       updateTimerDisplays();
     }
 
-    function recordStudySeconds(seconds) {
+    // 자정을 넘긴 공부는 날짜별로 나눠 기록 (예: 23:30~00:15 → 전날 30분 + 다음 날 15분)
+    function recordStudySeconds(seconds, endMs = Date.now()) {
       if (!currentUser || seconds <= 0) return false;
-      currentUser.data.studyLogs.push({
-        id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        date: getTodayStr(),
-        subject: timerState.selectedSubject,
-        seconds: Math.round(seconds),
-        timestamp: nowTimeStr()
+      let remain = Math.round(seconds);
+      let end = endMs;
+      const parts = [];
+      while (remain > 0 && parts.length < 10) {
+        const e = new Date(end);
+        const dayStart = new Date(e.getFullYear(), e.getMonth(), e.getDate()).getTime();
+        const chunk = Math.min(remain, Math.floor((end - dayStart) / 1000));
+        if (chunk > 0) { parts.push({ date: formatDateStr(e), seconds: chunk, end }); remain -= chunk; }
+        end = dayStart - 1;
+      }
+      const before = currentUser.data.studyLogs.length;
+      const base = `st_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      parts.reverse().forEach((pt, i) => {
+        const d = new Date(pt.end);
+        currentUser.data.studyLogs.push({
+          id: parts.length > 1 ? `${base}_${i}` : base,
+          date: pt.date,
+          subject: timerState.selectedSubject,
+          seconds: pt.seconds,
+          timestamp: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+        });
       });
       const ok = persistCurrentUser();
+      if (!ok) currentUser.data.studyLogs.splice(before); // 저장 실패 시 되돌려 같은 기록이 두 번 쌓이지 않게
       refreshTodayStudyFooter();
       if (activeTab === 'calendar') { renderCalendar(); renderSelectedDateDetail(); renderAnalyticsCharts(); }
       return ok;
     }
 
     function updateTimerDisplays(valueOverride) {
-      const sec = valueOverride !== undefined ? valueOverride : (timerState.mode === 'stopwatch' ? timerState.elapsedSeconds : timerState.remainingSeconds);
+      const sec = valueOverride !== undefined ? valueOverride : currentTimerValue(); // 실행 중에도 실제 값으로 표시
       // 카운트다운은 남은 시간을 올림 표시(시작 직후 바로 1초가 줄어 보이지 않게)
       const shownSec = timerState.mode === 'stopwatch' ? Math.floor(sec) : Math.ceil(sec - 1e-6);
       const formatted = formatClockHMS(shownSec);
@@ -3035,15 +3220,16 @@
       const mainBtn = document.getElementById('main-timer-toggle-btn');
       const zenBtn = document.getElementById('zen-toggle-btn');
       if (timerState.isRunning) {
-        mainBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>일시정지<span class="hidden sm:inline"> (Space)</span></span>`;
+        mainBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>일시정지<span class="hidden sm:inline"><span class="kbd-hint"> (Space)</span></span></span>`;
         mainBtn.classList.replace('bg-sage-500', 'bg-amber-600');
         mainBtn.classList.replace('hover:bg-sage-600', 'hover:bg-amber-700');
-        zenBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>일시정지 (Space)</span>`;
+        zenBtn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>일시정지<span class="kbd-hint"> (Space)</span></span>`;
       } else {
-        mainBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>${getStudiedSecondsSoFar() > 0 ? '이어서 공부' : '공부 시작'}<span class="hidden sm:inline"> (Space)</span></span>`;
+        const startLabel = (timerState.mode === 'pomodoro' && timerState.pomoPhase === 'break') ? '휴식 시작' : (getStudiedSecondsSoFar() > 0 ? '이어서 공부' : '공부 시작');
+        mainBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>${startLabel}<span class="hidden sm:inline"><span class="kbd-hint"> (Space)</span></span></span>`;
         mainBtn.classList.replace('bg-amber-600', 'bg-sage-500');
         mainBtn.classList.replace('hover:bg-amber-700', 'hover:bg-sage-600');
-        zenBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>시작하기 (Space)</span>`;
+        zenBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>시작하기<span class="kbd-hint"> (Space)</span></span>`;
       }
       refreshIcons();
     }
@@ -3095,7 +3281,7 @@
         if (e.repeat) return;
         if (el && el !== document.body && (tag === 'button' || tag === 'input')) el.blur(); // 버튼·체크박스가 함께 눌리는 문제 방지
         toggleTimer();
-      } else if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') {
+      } else if (e.code === 'KeyM' || e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') {
         e.preventDefault();
         toggleMasterMute();
       }
@@ -3148,11 +3334,13 @@
       if (!ensureFoodDB()) return null;
       const q = normalizeKey(query);
       if (!q) return [];
+      // 띄어 쓴 낱말은 순서와 상관없이 모두 들어 있으면 찾음 (예: '돼지 김치찌개')
+      const words = String(query).toLowerCase().split(/[\s_]+/).map(normalizeKey).filter(Boolean);
       const starts = [], contains = [];
       for (const item of FOOD_INDEX) {
         const i = item.key.indexOf(q);
         if (i === 0) starts.push(item);
-        else if (i > 0) contains.push(item);
+        else if (i > 0 || (words.length > 1 && words.every(w => item.key.includes(w)))) contains.push(item);
       }
       const byLen = (a, b) => a.key.length - b.key.length || a.n.localeCompare(b.n, 'ko');
       starts.sort(byLen);
@@ -3228,7 +3416,7 @@
               <input type="number" min="1" max="3000" step="10" value="${it.g}" aria-label="섭취량(g)" onchange="setMealItemGrams(${idx}, this.value)"
                 class="w-16 px-2 py-1 rounded-md bg-white border border-ivory-border text-xs text-center font-bold tabular-nums focus:outline-none focus:border-sage-500" />
               <span class="text-[11px] text-[#5A695D]">g</span>
-              <button type="button" onclick="removeMealItem(${idx})" aria-label="빼기" class="p-1 text-sage-400 hover:text-red-600"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+              <button type="button" onclick="removeMealItem(${idx})" aria-label="빼기" class="p-2 -m-1 text-sage-400 hover:text-red-600"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
             </div>
           </div>`;
         }).join('');
@@ -3240,7 +3428,9 @@
     function setMealItemGrams(idx, grams) {
       const it = mealFormState.items[idx];
       if (!it) return;
-      it.g = Math.min(3000, Math.max(1, Math.round(Number(grams) || 100)));
+      const n = Math.round(Number(grams));
+      if (!Number.isFinite(n) || String(grams).trim() === '') { renderMealItems(); return; } // 빈칸이면 그대로 둠
+      it.g = Math.min(3000, Math.max(1, n));
       renderMealItems();
     }
 
@@ -3256,7 +3446,16 @@
 
     function syncTotalsFromItems() {
       const items = mealFormState.items;
-      if (!items.length) return;
+      if (!items.length) {
+        // 담은 음식을 모두 뺐으면 자동으로 채웠던 숫자·이름도 비움 (직접 쓴 이름은 남김)
+        if (mealFormState.autoFilled) {
+          ['meal-cal-input', 'meal-carb-input', 'meal-protein-input', 'meal-fat-input'].forEach(i => { document.getElementById(i).value = ''; });
+          if (!mealFormState.nameTouched) document.getElementById('meal-name-input').value = '';
+          mealFormState.autoFilled = false;
+        }
+        return;
+      }
+      mealFormState.autoFilled = true;
       const sum = items.reduce((acc, it) => {
         const r = it.g / 100;
         acc.k += it.k * r; acc.c += it.c * r; acc.p += it.p * r; acc.f += it.f * r;
@@ -3275,8 +3474,9 @@
     // -------------------------------------------------------------------------
     // 8. MEAL PHOTO (같은 사진 → 지난번 음식 구성 복원)
     // -------------------------------------------------------------------------
+    function photoCacheKey() { return STORAGE_PHOTO_CACHE_KEY + ':' + (currentUser ? currentUser.id : ''); } // 사용자마다 따로
     function getPhotoCache() {
-      try { return JSON.parse(safeGetItem(STORAGE_PHOTO_CACHE_KEY)) || {}; } catch (e) { return {}; }
+      try { return JSON.parse(safeGetItem(photoCacheKey())) || {}; } catch (e) { return {}; }
     }
 
     function savePhotoCache(hash, entry) {
@@ -3286,7 +3486,7 @@
       if (keys.length > 300) { // 너무 커지지 않게 오래된 것부터 정리
         keys.sort((a, b) => (cache[a].savedAt || 0) - (cache[b].savedAt || 0)).slice(0, keys.length - 300).forEach(k => delete cache[k]);
       }
-      safeSetItem(STORAGE_PHOTO_CACHE_KEY, JSON.stringify(cache));
+      safeSetItem(photoCacheKey(), JSON.stringify(cache));
     }
 
     function selectConditionEmoji(emoji, label) {
@@ -3331,7 +3531,9 @@
         const status = document.getElementById('meal-photo-status');
         const summary = document.getElementById('meal-photo-summary');
         const cached = getPhotoCache()[imageHash];
-        if (cached && Array.isArray(cached.items) && cached.items.length) {
+        const formBusy = mealFormState.items.length > 0 || mealFormState.nameTouched;
+        if (cached && Array.isArray(cached.items) && cached.items.length &&
+            (!formBusy || confirm('이 사진으로 지난번 저장한 음식 구성이 있습니다. 지금 담은 내용을 바꿀까요?'))) {
           mealFormState.items = cached.items.map(it => ({ ...it }));
           mealFormState.nameTouched = !!cached.name;
           if (cached.name) document.getElementById('meal-name-input').value = cached.name;
@@ -3391,6 +3593,7 @@
       document.getElementById('meal-type-input').value = guessMealTypeByTime();
       mealFormState.items = [];
       mealFormState.nameTouched = false;
+      mealFormState.autoFilled = false;
       clearMealPhoto();
       selectConditionEmoji('😊', '든든·상쾌');
       ['meal-cal-input', 'meal-carb-input', 'meal-protein-input', 'meal-fat-input', 'meal-name-input'].forEach(id => { document.getElementById(id).value = ''; });
@@ -3426,7 +3629,7 @@
         currentUser.data.mealPresets.unshift({ id: `mp_${Date.now()}`, name, calories, carb, protein, fat });
       }
 
-      if (!persistCurrentUser()) {
+      if (!persistCurrentUser(true, { silent: !!meal.image })) {
         // 사진 때문에 용량이 넘쳤다면 사진 없이 다시 시도
         if (meal.image) {
           meal.image = null;
@@ -3464,6 +3667,7 @@
         time: nowTimeStr()
       });
       if (persistCurrentUser()) showToast(`프리셋 '${preset.name}'을(를) 오늘 식단에 추가했습니다. (컨디션: ${mealFormState.conditionEmoji} ${mealFormState.conditionLabel})`);
+      else currentUser.data.meals.pop(); // 저장 실패 시 되돌림
       refreshAllUI();
     }
 
@@ -3566,8 +3770,8 @@
             <p class="text-[11px] text-[#5A695D] tabular-nums">${fmtNum(p.calories)} kcal · 탄 ${fmtNum(p.carb)}g / 단 ${fmtNum(p.protein)}g / 지 ${fmtNum(p.fat)}g</p>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="addMealFromPreset('${esc(p.id)}')" class="px-3 py-1.5 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold transition">+ 기록</button>
-            <button type="button" onclick="deleteMealPreset('${esc(p.id)}')" aria-label="프리셋 삭제" class="p-1.5 text-sage-400 hover:text-red-500 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            <button type="button" data-arg="${esc(p.id)}" onclick="addMealFromPreset(this.dataset.arg)" class="px-3 py-1.5 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold transition">+ 기록</button>
+            <button type="button" data-arg="${esc(p.id)}" onclick="deleteMealPreset(this.dataset.arg)" aria-label="프리셋 삭제" class="p-2 text-sage-400 hover:text-red-500 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
           </div>
         </div>`).join('');
       refreshIcons();
@@ -3598,7 +3802,7 @@
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="px-2 py-1 rounded-full bg-white border border-ivory-border text-[11px] font-semibold whitespace-nowrap">${esc(m.emoji)} ${esc(m.conditionLabel)}</span>
-            <button type="button" onclick="deleteMealEntry('${esc(m.id)}')" aria-label="식사 기록 삭제" class="p-1.5 text-sage-400 hover:text-red-600 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            <button type="button" data-arg="${esc(m.id)}" onclick="deleteMealEntry(this.dataset.arg)" aria-label="식사 기록 삭제" class="p-2 text-sage-400 hover:text-red-600 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
           </div>
         </div>`).join('');
       refreshIcons();
@@ -3666,17 +3870,17 @@
         const lastEmoji = dayMeals.length ? dayMeals[dayMeals.length - 1].emoji : '';
 
         html += `
-          <button type="button" onclick="selectCalendarDate('${dateStr}')" aria-label="${month + 1}월 ${day}일"
+          <button type="button" data-arg="${dateStr}" onclick="selectCalendarDate(this.dataset.arg)" aria-label="${month + 1}월 ${day}일"
             class="h-20 sm:h-24 p-2 sm:p-2.5 rounded-2xl flex flex-col justify-between text-left transition relative ${bgClass} ${isSelected ? 'ring-2 ring-sage-900 ring-offset-2' : 'border border-ivory-border/70 hover:brightness-95'}">
             <div class="flex items-center justify-between w-full">
-              <span class="text-xs font-bold ${isToday ? 'underline decoration-2' : ''}">${day}</span>
+              <span class="text-xs font-bold whitespace-nowrap ${isToday ? 'underline decoration-2' : ''}">${day}</span>
               <div class="flex items-center gap-1">
-                ${lastEmoji ? `<span class="text-xs">${esc(lastEmoji)}</span>` : ''}
+                ${lastEmoji ? `<span class="text-[10px] sm:text-xs leading-none">${esc(lastEmoji)}</span>` : ''}
                 ${calAchieved ? `<span class="w-2 h-2 rounded-full bg-amber-400" title="목표 칼로리 달성"></span>` : ''}
               </div>
             </div>
             <div>${totalSec > 0
-              ? `<span class="text-[10px] sm:text-[11px] font-bold block leading-tight tabular-nums">${formatDurationHM(totalSec)}</span>`
+              ? `<span class="sm:hidden text-[10px] font-bold block leading-tight tabular-nums whitespace-nowrap">${Math.floor(totalSec / 3600)}:${String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0')}</span><span class="hidden sm:block text-[11px] font-bold leading-tight tabular-nums whitespace-nowrap">${formatDurationHM(totalSec)}</span>`
               : `<span class="text-[10px] opacity-40">-</span>`}</div>
           </button>`;
       }
@@ -3690,7 +3894,7 @@
       const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
       document.getElementById('selected-date-title').textContent = `${y}년 ${Number(m)}월 ${Number(d)}일 (${weekdays[parseLocalDate(dateStr).getDay()]})`;
 
-      const studies = currentUser.data.studyLogs.filter(s => s.date === dateStr);
+      const studies = currentUser.data.studyLogs.filter(s => s.date === dateStr).sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
       const meals = currentUser.data.meals.filter(meal => meal.date === dateStr).sort((a, b) => String(a.time).localeCompare(String(b.time)));
       const totalSec = studies.reduce((acc, s) => acc + s.seconds, 0);
       const totalCal = meals.reduce((acc, meal) => acc + meal.calories, 0);
@@ -3706,7 +3910,7 @@
             <span class="font-bold text-sage-900 truncate">#${esc(s.subject)} ${s.timestamp ? `<span class="font-normal text-[#5A695D]">${esc(s.timestamp)}</span>` : ''}</span>
             <span class="flex items-center gap-1.5 shrink-0">
               <span class="font-semibold text-sage-700 tabular-nums">${formatDurationHM(s.seconds)}</span>
-              <button type="button" onclick="deleteStudyLog('${esc(s.id)}')" aria-label="공부 기록 삭제" class="p-1 text-sage-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+              <button type="button" data-arg="${esc(s.id)}" onclick="deleteStudyLog(this.dataset.arg)" aria-label="공부 기록 삭제" class="p-2 -m-1 text-sage-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
             </span>
           </div>`).join('');
 
@@ -3719,7 +3923,7 @@
               <span class="text-xs font-bold text-sage-900">[${esc(meal.type)}] ${esc(meal.name)}</span>
               <span class="flex items-center gap-1 shrink-0">
                 <span class="text-xs font-semibold whitespace-nowrap">${esc(meal.emoji)} ${esc(meal.conditionLabel)}</span>
-                <button type="button" onclick="deleteMealEntry('${esc(meal.id)}')" aria-label="식사 기록 삭제" class="p-1 text-sage-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                <button type="button" data-arg="${esc(meal.id)}" onclick="deleteMealEntry(this.dataset.arg)" aria-label="식사 기록 삭제" class="p-2 -m-1 text-sage-400 hover:text-red-600"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
               </span>
             </div>
             <p class="text-[11px] text-[#5A695D] tabular-nums">${esc(meal.time || '')} · ${fmtNum(meal.calories)} kcal (탄 ${fmtNum(meal.carb)}g / 단 ${fmtNum(meal.protein)}g / 지 ${fmtNum(meal.fat)}g)</p>
@@ -3876,7 +4080,7 @@
 
     function csvCell(v) {
       let s = String(v ?? '');
-      if (/^[=+\-@]/.test(s)) s = "'" + s; // 엑셀 수식 주입 방지
+      if (/^[=+\-@\t\r]/.test(s) && s !== '-') s = "'" + s; // 엑셀 수식 주입 방지
       return `"${s.replace(/"/g, '""')}"`;
     }
 
@@ -3886,7 +4090,7 @@
       if (!currentUser) return;
       const rows = [['구분', '날짜', '시간', '항목/음식명', '공부시간(분)', '칼로리(kcal)', '탄수화물(g)', '단백질(g)', '지방(g)', '컨디션', '음식 구성']];
       currentUser.data.studyLogs.slice().sort((a, b) => (a.date + a.timestamp).localeCompare(b.date + b.timestamp)).forEach(s => {
-        rows.push(['공부', s.date, s.timestamp || '', s.subject, Math.round(s.seconds / 60), '', '', '', '', '']);
+        rows.push(['공부', s.date, s.timestamp || '', s.subject, Math.round(s.seconds / 60), '', '', '', '', '', '']);
       });
       currentUser.data.meals.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).forEach(m => {
         rows.push(['식단', m.date, m.time || '', `[${m.type}] ${m.name}`, '', m.calories, m.carb, m.protein, m.fat, `${m.emoji} ${m.conditionLabel}`, mealItemsText(m)]);
@@ -3911,11 +4115,22 @@
       reader.onload = () => {
         let parsed;
         try { parsed = JSON.parse(reader.result); } catch (e) { showToast('JSON 파일을 읽을 수 없습니다.', 'error'); return; }
-        const data = parsed && parsed.data && parsed.data.goals ? parsed.data : (parsed && parsed.goals ? parsed : null);
-        if (!data) { showToast('이 앱의 백업 파일이 아닙니다.', 'error'); return; }
-        if (!confirm('백업 파일의 기록으로 현재 계정의 기록을 모두 바꿉니다. 계속할까요?')) return;
+        // 이 앱에서 만든 백업만 받음 (공부·식사 기록 목록이 있어야 함)
+        const data = parsed && parsed.app === 'focus-nourish' && parsed.data ? parsed.data : null;
+        if (!data || typeof data !== 'object' || !data.goals || !Array.isArray(data.studyLogs) || !Array.isArray(data.meals)) {
+          showToast('이 앱의 ‘전체 JSON 백업’ 파일이 아닙니다.', 'error');
+          return;
+        }
+        const incoming = normalizeUserData(data);
+        if (!confirm(`백업 파일의 기록(공부 ${incoming.studyLogs.length}개, 식사 ${incoming.meals.length}개)으로 현재 계정의 기록을 모두 바꿉니다. 계속할까요?`)) return;
         const prev = currentUser.data;
-        currentUser.data = normalizeUserData(data);
+        // '모두 바꾸기': 백업에 없는 지금 기록은 삭제 표시 → 다른 기기와 동기화해도 되살아나지 않음
+        const keep = new Set([...incoming.studyLogs, ...incoming.meals, ...incoming.mealPresets].map(x => x.id));
+        const tomb = new Set([...(prev.deletedIds || []), ...(incoming.deletedIds || [])]);
+        [...prev.studyLogs, ...prev.meals, ...prev.mealPresets].forEach(x => { if (x.id && !keep.has(x.id)) tomb.add(x.id); });
+        keep.forEach(id => tomb.delete(id)); // 백업에 있는 기록은 다시 살림
+        incoming.deletedIds = Array.from(tomb).slice(-3000);
+        currentUser.data = incoming;
         SYNC_FIELDS.forEach(touchField);
         if (!persistCurrentUser()) { currentUser.data = prev; return; }
         closeSettingsModal();
@@ -3941,7 +4156,7 @@
       const today = getTodayStr();
       let count = 0;
       currentUser.data.meals.forEach(m => {
-        if (m.image && m.date < cutoff) {
+        if (m.image && m.date <= cutoff) {
           m.image = null;
           m.photoRemovedAt = today;
           count++;
@@ -3973,11 +4188,17 @@
       const searchInput = document.getElementById('food-search-input');
       searchInput.addEventListener('input', onFoodSearchInput);
       searchInput.addEventListener('focus', () => { if (searchInput.value.trim()) renderFoodResults(); });
-      searchInput.addEventListener('blur', () => setTimeout(hideFoodResults, 150));
+      const resultsBox = document.getElementById('food-search-results');
+      // 결과 목록 안으로 포커스가 옮겨 가면 목록을 닫지 않음 (방향키로 고를 수 있게)
+      const hideIfOutside = () => setTimeout(() => { if (!resultsBox.contains(document.activeElement) && document.activeElement !== searchInput) hideFoodResults(); }, 150);
+      searchInput.addEventListener('blur', hideIfOutside);
+      resultsBox.addEventListener('focusout', hideIfOutside);
       searchInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          if (lastSearchResults.length && !document.getElementById('food-search-results').classList.contains('hidden')) addFoodFromResult(0);
+          clearTimeout(searchDebounce); // 방금 친 글자로 다시 검색한 뒤 고름
+          if (searchInput.value.trim()) renderFoodResults();
+          if (lastSearchResults.length && !resultsBox.classList.contains('hidden')) addFoodFromResult(0);
         } else if (e.key === 'ArrowDown') {
           const first = document.querySelector('#food-search-results .food-result');
           if (first) { e.preventDefault(); first.focus(); }
@@ -4010,7 +4231,14 @@
           pullFromCloud(false);
         }
       });
-      setInterval(() => { if (currentUser && !timerState.isRunning) updateHeaderDate(); }, 60000);
+      setInterval(() => {
+        if (currentUser && !timerState.isRunning) updateHeaderDate();
+        // 화면을 켜 둔 동안에도 1분마다 다른 기기의 변경을 가져옴
+        if (currentUser && !document.hidden) {
+          if (cloudDirty && !cloudSaveTimer && !cloudSaving) cloudSaveNow(); // 실패했던 저장 다시 시도
+          else pullFromCloud(false);
+        }
+      }, 60000);
     }
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -4031,8 +4259,13 @@
         }
       }
       // 클라우드 연결이 준비되면 안내 문구를 바꾸고, 로그인 상태면 다른 기기 기록을 가져옴
-      cloudReady(15000).then(ok => {
+      cloudReady(15000).then(async ok => {
         if (!ok) return;
+        // 관리자로 로그인한 채 새로고침하면 관리자 세션을 정리 (다시 로그인해야 관리자 화면이 열림)
+        try {
+          const cur = cloudApi().current();
+          if (cur && cur.email === await idToEmail(ADMIN_ID) && document.getElementById('admin-shell').classList.contains('hidden')) await cloudApi().signOut();
+        } catch (e) { /* ignore */ }
         document.getElementById('auth-storage-badge').textContent = '☁ 여러 기기 동기화';
         document.getElementById('reg-storage-note').textContent = '같은 학번·비밀번호로 다른 기기(휴대폰·노트북)에서 로그인하면 기록이 이어집니다. 사진은 찍은 기기에만 저장됩니다.';
         if (currentUser) { refreshSyncBadge(); pullFromCloud(false); }
