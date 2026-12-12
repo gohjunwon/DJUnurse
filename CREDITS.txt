@@ -1,1 +1,16 @@
-water.mp3 | File:Swale.ogg | CC0 | Ksd5 | https://upload.wikimedia.org/wikipedia/commons/8/84/Swale.ogg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original
+사색과 기록 — 소리 출처 및 라이선스
+(소리 파일은 Blanket 프로젝트 https://github.com/rafaelmardojai/blanket 에 정리된 공개 라이선스 녹음을 바탕으로,
+ 반복이 덜 느껴지도록 길게 잇고 음량을 맞춰 편집했습니다.)
+
+white.mp3  (화이트노이즈) | Pink noise | Omegatron | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Pink_noise.ogg
+forest.mp3 (숲의 소리)   | Birds      | kvgarlic  | CC0          | https://freesound.org/people/kvgarlic/sounds/156826/
+                         | Wind       | felix.blume | CC0        | https://freesound.org/people/felix.blume/sounds/217506/
+water.mp3  (물소리)      | Stream     | gluckose  | CC0          | https://freesound.org/people/gluckose/sounds/333987/
+fire.mp3   (장작타는소리) | Fireplace  | ezwa      | Public Domain | https://soundbible.com/1543-Fireplace.html
+rain.mp3   (빗소리)      | Rain       | alex36917 | CC BY 4.0    | https://freesound.org/people/alex36917/sounds/524605/
+night.mp3  (풀벌레 밤)   | Crickets Chirping At Night | Lisa Redfern | Public Domain | https://soundbible.com/2083-Crickets-Chirping-At-Night.html
+waves.mp3  (파도 소리)   | Waves      | Luftrum   | CC BY 3.0    | https://freesound.org/people/Luftrum/sounds/48412/
+cafe.mp3   (카페)        | Restaurant Ambiance | stephan | Public Domain | https://soundbible.com/1664-Restaurant-Ambiance.html
+
+편집자(Blanket): Porrumentzio. 편집 내용: 길이 연장(교차 페이드), 반복 이음새 처리, 음량 정규화(-23 LUFS), MP3 변환.
+CC BY / CC BY-SA 소리는 위 저작자 표시를 유지해야 합니다. white.mp3는 CC BY-SA 3.0으로 배포됩니다.

@@ -1,1 +1,1 @@
-window.SOUND_FILES={"white": "sounds/white.mp3", "forest": "sounds/forest.mp3", "water": "sounds/water.mp3", "fire": "sounds/fire.mp3"};
+window.SOUND_FILES={"white":"sounds/white.mp3","forest":"sounds/forest.mp3","water":"sounds/water.mp3","fire":"sounds/fire.mp3","rain":"sounds/rain.mp3","night":"sounds/night.mp3","waves":"sounds/waves.mp3","cafe":"sounds/cafe.mp3"};

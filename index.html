@@ -368,63 +368,8 @@
                 </div>
               </div>
 
-              <div class="space-y-3.5 mt-5">
-                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
-                  <div class="flex items-center justify-between mb-2">
-                    <div class="flex items-center gap-2.5">
-                      <span class="text-lg" aria-hidden="true">📻</span>
-                      <div>
-                        <span class="text-sm font-bold text-sage-900 block">화이트노이즈</span>
-                        <span class="text-[11px] text-[#5A695D]">주변 소음을 덮어 주는 일정한 배경 소음</span>
-                      </div>
-                    </div>
-                    <span id="main-val-white" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
-                  </div>
-                  <input type="range" min="0" max="100" value="0" aria-label="화이트노이즈 볼륨" oninput="handleSliderAudioChange('white', this.value)" class="sound-slider-white w-full" />
-                </div>
-
-                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
-                  <div class="flex items-center justify-between mb-2">
-                    <div class="flex items-center gap-2.5">
-                      <span class="text-lg" aria-hidden="true">🌲</span>
-                      <div>
-                        <span class="text-sm font-bold text-sage-900 block">숲의 소리</span>
-                        <span class="text-[11px] text-[#5A695D]">숲속의 바람과 자연의 소리</span>
-                      </div>
-                    </div>
-                    <span id="main-val-forest" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
-                  </div>
-                  <input type="range" min="0" max="100" value="0" aria-label="숲의 소리 볼륨" oninput="handleSliderAudioChange('forest', this.value)" class="sound-slider-forest w-full" />
-                </div>
-
-                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
-                  <div class="flex items-center justify-between mb-2">
-                    <div class="flex items-center gap-2.5">
-                      <span class="text-lg" aria-hidden="true">💧</span>
-                      <div>
-                        <span class="text-sm font-bold text-sage-900 block">물소리</span>
-                        <span class="text-[11px] text-[#5A695D]">잔잔히 흐르는 개울물 소리</span>
-                      </div>
-                    </div>
-                    <span id="main-val-water" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
-                  </div>
-                  <input type="range" min="0" max="100" value="0" aria-label="물소리 볼륨" oninput="handleSliderAudioChange('water', this.value)" class="sound-slider-water w-full" />
-                </div>
-
-                <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
-                  <div class="flex items-center justify-between mb-2">
-                    <div class="flex items-center gap-2.5">
-                      <span class="text-lg" aria-hidden="true">🔥</span>
-                      <div>
-                        <span class="text-sm font-bold text-sage-900 block">장작타는소리</span>
-                        <span class="text-[11px] text-[#5A695D]">따뜻하게 타닥거리는 장작불 소리</span>
-                      </div>
-                    </div>
-                    <span id="main-val-fire" class="text-sm font-bold text-sage-700 tabular-nums">0%</span>
-                  </div>
-                  <input type="range" min="0" max="100" value="0" aria-label="장작 소리 볼륨" oninput="handleSliderAudioChange('fire', this.value)" class="sound-slider-fire w-full" />
-                </div>
-              </div>
+              <div id="sound-channels" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5"></div>
+              <p class="text-[11px] text-[#5A695D] mt-3">실제 녹음한 자연의 소리입니다 · <a href="CREDITS.txt" target="_blank" rel="noopener" class="underline hover:text-sage-900">소리 출처·라이선스</a></p>
 
               <div class="mt-5 pt-4 border-t border-ivory-border">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
@@ -864,7 +809,17 @@
     const STORAGE_USERS_KEY = 'fn_users_v2';
     const STORAGE_SESSION_KEY = 'fn_current_session_v2';
     const STORAGE_PHOTO_CACHE_KEY = 'fn_photo_meal_cache_v3';
-    const CHANNELS = ['white', 'forest', 'water', 'fire'];
+    const SOUND_CHANNELS = [
+      { key: 'white', emoji: '📻', name: '화이트노이즈', desc: '주변 소음을 부드럽게 덮어 주는 일정한 소음' },
+      { key: 'forest', emoji: '🌲', name: '숲의 소리', desc: '산새 지저귐과 나뭇잎을 스치는 바람' },
+      { key: 'water', emoji: '💧', name: '물소리', desc: '돌 사이로 흐르는 맑은 개울물' },
+      { key: 'fire', emoji: '🔥', name: '장작타는소리', desc: '벽난로에서 타닥거리는 장작불' },
+      { key: 'rain', emoji: '🌧️', name: '빗소리', desc: '창밖에 차분히 내리는 비' },
+      { key: 'night', emoji: '🦗', name: '풀벌레 밤', desc: '여름밤 풀숲의 귀뚜라미 소리' },
+      { key: 'waves', emoji: '🌊', name: '파도 소리', desc: '해변에 밀려왔다 빠지는 잔잔한 파도' },
+      { key: 'cafe', emoji: '☕', name: '카페', desc: '잔잔한 대화와 잔 부딪히는 카페 소음' }
+    ];
+    const CHANNELS = SOUND_CHANNELS.map(c => c.key);
 
     let currentUser = null;
 
@@ -1249,9 +1204,11 @@
           { id: 'mp4', name: '그릭요거트 & 견과류 볼', calories: 310, carb: 22, protein: 18, fat: 16 }
         ],
         soundPresets: [
-          { name: '비 오는 숲속', white: 10, forest: 55, water: 60, fire: 0 },
-          { name: '심야 장작불', white: 15, forest: 0, water: 0, fire: 70 },
-          { name: '도서관 백색소음', white: 50, forest: 0, water: 15, fire: 0 }
+          { name: '비 오는 숲속', forest: 40, rain: 60, water: 20 },
+          { name: '심야 장작불', fire: 70, night: 30, rain: 15 },
+          { name: '도서관 백색소음', white: 45, cafe: 15 },
+          { name: '바닷가 산책', waves: 65, forest: 15 },
+          { name: '카페 작업실', cafe: 60, rain: 20 }
         ]
       };
     }
@@ -1578,8 +1535,8 @@
     // 5. SOUND MIXER (제공된 MP3 파일 사용, 실패 시 합성음 대체)
     // -------------------------------------------------------------------------
     // 파일마다 녹음 크기가 달라(물소리가 약 10dB 작음) 비슷한 크기로 맞춤
-    const CHANNEL_TRIM = { white: 0.75, forest: 1.0, water: 2.2, fire: 0.7 };
-    const CROSSFADE_SEC = 2.5;
+    const CHANNEL_TRIM = { white: 1.1, forest: 1.6, water: 1.5, fire: 1.6, rain: 1.5, night: 1.4, waves: 1.5, cafe: 1.5 };
+    const CROSSFADE_SEC = 1.5;
 
     const audioEngine = {
       ctx: null,
@@ -1886,6 +1843,23 @@
         osc.stop(now + p.delay + p.dur + 0.1);
       });
       if (isPreview) showToast('작은 싱잉볼 알람 미리듣기 (나만 들리는 크기)');
+    }
+
+    function renderSoundChannels() {
+      document.getElementById('sound-channels').innerHTML = SOUND_CHANNELS.map(c => `
+        <div class="p-4 rounded-2xl bg-ivory-bg border border-ivory-border">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-lg" aria-hidden="true">${c.emoji}</span>
+              <div class="min-w-0">
+                <span class="text-sm font-bold text-sage-900 block">${c.name}</span>
+                <span class="text-[11px] text-[#5A695D] block truncate" title="${c.desc}">${c.desc}</span>
+              </div>
+            </div>
+            <span id="main-val-${c.key}" class="text-sm font-bold text-sage-700 tabular-nums shrink-0">${Math.round(audioEngine.channels[c.key].volume * 100)}%</span>
+          </div>
+          <input type="range" min="0" max="100" value="${Math.round(audioEngine.channels[c.key].volume * 100)}" aria-label="${c.name} 볼륨" oninput="handleSliderAudioChange('${c.key}', this.value)" class="sound-slider-${c.key} w-full" />
+        </div>`).join('');
     }
 
     // 사운드 프리셋
@@ -3151,6 +3125,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       bindEvents();
+      renderSoundChannels();
       ensureFoodDB();
       refreshIcons();
       renderMealItems();
