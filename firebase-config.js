@@ -9,4 +9,4 @@ window.FIREBASE_CONFIG = {
 };
 
 // (선택) Firebase 앱 체크용 reCAPTCHA Enterprise(Fraud Defense) 사이트 키. 넣으면 이 사이트에서 온 요청만 서버가 받습니다.
-window.APP_CHECK_SITE_KEY = '';
+window.APP_CHECK_SITE_KEY = '6LdW-0UuAAAAAOQvDTIJJH-gRi4EfkiTxiaOVEgU';
