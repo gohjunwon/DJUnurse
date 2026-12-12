@@ -143,6 +143,16 @@
                 class="w-full pl-10 pr-4 py-2.5 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white transition" />
             </div>
           </div>
+          <label class="flex items-start gap-2 text-xs text-sage-700 cursor-pointer select-none">
+            <input type="checkbox" id="remember-login" class="mt-0.5 rounded accent-sage-500" onchange="if(!this.checked){ safeRemoveItem(STORAGE_REMEMBER_KEY); }" />
+            <span>이 기기에 학번·비밀번호 기억하기 <span class="text-[#5A695D]">(본인 기기에서만 켜 주세요. 비밀번호는 브라우저의 비밀번호 저장 기능에 보관됩니다)</span></span>
+          </label>
+          <div id="phone-unlock-box" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200">
+            <label for="login-phone" class="block text-xs font-semibold text-amber-800 mb-1">잠긴 학번 본인 확인 — 가입할 때 등록한 전화번호</label>
+            <input type="tel" id="login-phone" autocomplete="tel" inputmode="numeric" maxlength="13" placeholder="010-1234-5678" oninput="this.value = formatPhone(this.value)"
+              class="w-full px-3.5 py-2 bg-white border border-amber-200 rounded-xl text-sm focus:outline-none focus:border-sage-500" />
+            <p class="text-[11px] text-amber-800 mt-1">누군가 장난으로 비밀번호를 틀려 잠겼다면, 학번·비밀번호·전화번호가 모두 맞을 때 바로 들어갈 수 있습니다.</p>
+          </div>
           <p id="auth-error-msg" class="text-xs text-red-600 font-medium hidden"></p>
           <button type="submit" class="w-full py-3 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
             <span>내 공간으로 입장하기</span>
@@ -175,6 +185,12 @@
               <input type="number" id="reg-cal-goal" value="2000" min="800" max="5000" step="50" required
                 class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
             </div>
+          </div>
+          <div>
+            <label for="reg-phone" class="block text-xs font-semibold text-sage-700 mb-1">전화번호 (관리자 연락용)</label>
+            <input type="tel" id="reg-phone" required autocomplete="tel" inputmode="numeric" placeholder="010-1234-5678" maxlength="13"
+              oninput="this.value = formatPhone(this.value)"
+              class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
           </div>
           <p id="reg-error-msg" class="text-xs text-red-600 font-medium hidden"></p>
           <button type="submit" class="w-full py-3 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-sm shadow-sm transition">
@@ -447,7 +463,7 @@
                   class="w-full pl-10 pr-4 py-2.5 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
                 <div id="food-search-results" class="hidden absolute left-0 right-0 top-full mt-1 z-20 bg-white border border-ivory-border rounded-2xl shadow-xl max-h-80 overflow-y-auto"></div>
               </div>
-              <p class="text-[11px] text-[#5A695D] mt-1.5">모든 수치는 100g 기준 DB 값입니다. <span class="text-amber-700">⚠ 표시</span>는 DB에 탄수화물·지방 값이 비어 있는 음식으로, 칼로리만 정확하고 탄·지는 0으로 계산됩니다.</p>
+              <p class="text-[11px] text-[#5A695D] mt-1.5">모든 수치는 식약처 영양성분 DB의 100g 기준 값입니다. <span class="text-sky-700">추정</span> 표시는 식약처 자료에 탄수화물·지방이 비어 있어, 같은 종류 음식들의 평균 비율로 나눠 계산한 값입니다(칼로리·단백질은 공식 값).</p>
 
               <!-- Selected items -->
               <div class="mt-4">
@@ -756,7 +772,7 @@
         <p class="text-xs text-[#5A695D] mb-4">행을 누르면 그 사용자의 최근 기록을 볼 수 있습니다. 비밀번호는 암호화되어 있어 누구도(관리자 포함) 볼 수 없습니다.</p>
         <div class="overflow-x-auto"><table class="w-full text-xs">
           <thead><tr class="text-left text-[#5A695D] border-b border-ivory-border">
-            <th class="py-2 pr-3">학번</th><th class="py-2 pr-3">가입일</th><th class="py-2 pr-3">마지막 로그인</th><th class="py-2 pr-3">로그인 횟수</th><th class="py-2 pr-3">최근 기기</th><th class="py-2 pr-3">기록한 날</th><th class="py-2 pr-3">하루 평균 공부</th><th class="py-2 pr-3">하루 평균 칼로리</th>
+            <th class="py-2 pr-3">학번</th><th class="py-2 pr-3">전화번호</th><th class="py-2 pr-3">가입일</th><th class="py-2 pr-3">마지막 로그인</th><th class="py-2 pr-3">로그인 횟수</th><th class="py-2 pr-3">최근 기기</th><th class="py-2 pr-3">기록한 날</th><th class="py-2 pr-3">하루 평균 공부</th><th class="py-2 pr-3">하루 평균 칼로리</th>
           </tr></thead>
           <tbody id="admin-user-rows"></tbody>
         </table></div>
@@ -930,6 +946,14 @@
         </div>
         <input type="file" id="json-import-input" accept="application/json,.json" class="hidden" onchange="importDataJSON(event)" />
         <p id="storage-usage-text" class="text-[11px] text-[#5A695D] mt-3"></p>
+      </div>
+
+      <div class="mt-6 pt-5 border-t border-ivory-border">
+        <span class="block text-xs font-bold text-sage-800 mb-2">내 전화번호 <span class="font-normal text-[#5A695D]">(관리자 연락용)</span></span>
+        <form onsubmit="event.preventDefault(); submitPhone();" class="flex gap-2">
+          <input type="tel" id="set-phone" inputmode="numeric" maxlength="13" placeholder="010-1234-5678" oninput="this.value = formatPhone(this.value)" class="flex-1 px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          <button type="submit" class="px-4 py-2 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-xs transition">저장</button>
+        </form>
       </div>
 
       <div id="security-section" class="mt-6 pt-5 border-t border-ivory-border">
@@ -1475,6 +1499,61 @@
       if (lock && (lock.fails > 0 || lock.lockedUntil > 0)) await writeLock(lock.key, { fails: 0, lockedUntil: 0 });
     }
 
+    // ---- 전화번호 ----
+    function formatPhone(v) {
+      const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+      if (d.length < 4) return d;
+      if (d.length < 8) return `${d.slice(0, 3)}-${d.slice(3)}`;
+      if (d.length === 10 && !d.startsWith('010')) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+      return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+    }
+    function isValidPhone(v) { return /^01[016789]-\d{3,4}-\d{4}$/.test(String(v || '')); }
+
+    async function savePhone(phone) {
+      if (!currentUser) return false;
+      currentUser.phone = phone;
+      persistCurrentUser(false);
+      const api = cloudApi();
+      if (isCloudSession()) {
+        try { await api.save(currentUser.cloudUid, { id: currentUser.id, profile: { phone, updatedAt: Date.now() } }); return true; }
+        catch (e) { return false; }
+      }
+      return true;
+    }
+
+    // ---- 이 기기에 학번·비밀번호 기억하기 (비밀번호는 브라우저 비밀번호 관리자에 저장) ----
+    const STORAGE_REMEMBER_KEY = 'fn_remember_login_v1';
+    async function rememberLogin(id, pw) {
+      const on = document.getElementById('remember-login') && document.getElementById('remember-login').checked;
+      if (!on) {
+        safeRemoveItem(STORAGE_REMEMBER_KEY);
+        try { if (navigator.credentials && navigator.credentials.preventSilentAccess) await navigator.credentials.preventSilentAccess(); } catch (e) { /* ignore */ }
+        return;
+      }
+      safeSetItem(STORAGE_REMEMBER_KEY, JSON.stringify({ id, at: Date.now() }));
+      try {
+        if (window.PasswordCredential && navigator.credentials) {
+          await navigator.credentials.store(new PasswordCredential({ id, password: pw, name: id }));
+        }
+      } catch (e) { /* 브라우저가 지원하지 않으면 브라우저 자체 '비밀번호 저장' 기능을 이용 */ }
+    }
+
+    async function restoreRememberedLogin() {
+      let saved = null;
+      try { saved = JSON.parse(safeGetItem(STORAGE_REMEMBER_KEY)); } catch (e) { saved = null; }
+      const box = document.getElementById('remember-login');
+      if (!saved || !saved.id) { if (box) box.checked = false; return; }
+      if (box) box.checked = true;
+      const idEl = document.getElementById('login-id');
+      if (!idEl.value) idEl.value = saved.id;
+      try {
+        if (window.PasswordCredential && navigator.credentials) {
+          const cred = await navigator.credentials.get({ password: true, mediation: 'optional' });
+          if (cred && cred.id === saved.id && cred.password) document.getElementById('login-pw').value = cred.password;
+        }
+      } catch (e) { /* 자동 입력을 못 하면 학번만 채움 */ }
+    }
+
     function setFormBusy(form, busy, busyText = '연결 중…') {
       const btn = form && form.querySelector('button[type=submit]');
       if (!btn) return;
@@ -1519,6 +1598,8 @@
 
       if (!id || !pw) return;
       if (pw.length < 6) return showErr('비밀번호는 6자 이상으로 정해 주세요.');
+      const phone = formatPhone(document.getElementById('reg-phone').value);
+      if (!isValidPhone(phone)) return showErr('전화번호를 010-1234-5678 형식으로 입력해 주세요.');
       const db = getUsersDB();
       if (id === ADMIN_ID) return showErr('사용할 수 없는 학번입니다.');
       if (Object.prototype.hasOwnProperty.call(db, id)) return showErr('이미 가입된 학번입니다. 학번을 다시 확인해 주세요.');
@@ -1539,6 +1620,7 @@
           salt,
           passwordHash: await hashPassword(pw, salt),
           cloudUid,
+          phone,
           createdAt: new Date().toISOString(),
           data: createDefaultUserData(studyGoal, calGoal)
         };
@@ -1548,6 +1630,7 @@
         enterAppWithUser(newUser);
         if (cloudUid) {
           await cloudSaveNow();
+          try { await cloudApi().save(cloudUid, { id, profile: { phone, updatedAt: Date.now() } }); } catch (e) { /* 설정에서 다시 저장 가능 */ }
           recordLoginMeta(cloudUid, id);
           showToast(`${id}님, 회원가입 완료! 다른 기기에서도 같은 학번·비밀번호로 로그인하면 기록이 이어집니다.`);
         } else {
@@ -1572,8 +1655,31 @@
       await cloudReady();
       const lock = await readLock(id);
       setFormBusy(form, false);
-      if (lock.lockedUntil > Date.now()) return showErr(lockMessage(lock.lockedUntil));
-      const fail = async () => showErr(await registerLoginFailure(lock));
+      // 잠긴 학번: 등록된 전화번호까지 맞으면 본인으로 보고 들어갈 수 있게 함
+      const phoneBox = document.getElementById('phone-unlock-box');
+      const phoneIn = formatPhone(document.getElementById('login-phone').value || '');
+      const phoneDigits = phoneIn.replace(/\D/g, '');
+      let viaPhone = false;
+      if (lock.lockedUntil > Date.now()) {
+        if (id === ADMIN_ID) return showErr(lockMessage(lock.lockedUntil));
+        phoneBox.classList.remove('hidden');
+        if (!isValidPhone(phoneIn)) return showErr(lockMessage(lock.lockedUntil) + ' 본인이라면 아래 칸에 등록한 전화번호를 함께 입력하세요.');
+        viaPhone = true;
+      }
+      const phoneMatches = (p) => !!p && String(p).replace(/\D/g, '') === phoneDigits;
+      const fail = viaPhone
+        ? async () => showErr('학번·비밀번호·전화번호 중 맞지 않는 것이 있습니다. 다시 확인해 주세요.')
+        : async () => {
+          const msg = await registerLoginFailure(lock);
+          const nowLocked = msg.includes('로그인할 수 없습니다');
+          if (nowLocked && id !== ADMIN_ID) phoneBox.classList.remove('hidden');
+          showErr(nowLocked && id !== ADMIN_ID ? msg + ' 본인이라면 아래 칸에 등록한 전화번호를 함께 입력하세요.' : msg);
+        };
+      const phoneUnlockDone = () => {
+        phoneBox.classList.add('hidden');
+        document.getElementById('login-phone').value = '';
+        if (viaPhone) showToast('전화번호로 본인 확인이 되어 잠금을 풀었습니다. 장난이 의심되면 비밀번호를 바꿔 주세요.');
+      };
 
       if (id === ADMIN_ID) return handleAdminLogin(pw, form, showErr, lock, fail);
 
@@ -1592,7 +1698,10 @@
           } catch (err) {
             if (isNetworkError(err)) {
               if (!localOk) return showErr('인터넷 연결을 확인해 주세요. (이 기기에 저장된 학번이 아닙니다)');
+              if (viaPhone && !phoneMatches(user.phone)) return fail();
               clearLoginFailures(lock);
+              phoneUnlockDone();
+              rememberLogin(id, pw);
               enterAppWithUser(user);
               setSyncBadge('relogin');
               showToast('인터넷에 연결되지 않아 이 기기의 기록으로 열었습니다.', 'error');
@@ -1613,8 +1722,12 @@
             }
           }
 
-          let remote = null;
-          try { remote = await cloudLoadData(uid); } catch (err) { /* 아래에서 이 기기 기록으로 진행 */ }
+          let remote = null, remoteProfile = null;
+          try {
+            const rawDoc = await api.load(uid);
+            remoteProfile = rawDoc && rawDoc.profile ? rawDoc.profile : null;
+            remote = rawDoc && rawDoc.payload ? JSON.parse(rawDoc.payload) : null;
+          } catch (err) { /* 아래에서 이 기기 기록으로 진행 */ }
           if (!user) {
             const salt = randomHex(16);
             user = { id, salt, passwordHash: await hashPassword(pw, salt), createdAt: new Date().toISOString(), data: remote || createDefaultUserData() };
@@ -1624,19 +1737,34 @@
             user.passwordHash = await hashPassword(pw, user.salt);
             delete user.password;
           }
+          if (viaPhone && !phoneMatches((remoteProfile && remoteProfile.phone) || user.phone)) {
+            try { await api.signOut(); } catch (e2) { /* ignore */ }
+            return showErr('전화번호가 등록된 번호와 다릅니다. 전화번호가 없거나 바뀌었다면 관리자에게 잠금 해제를 요청하세요.');
+          }
           user.cloudUid = uid;
+          if (remoteProfile && remoteProfile.phone) user.phone = remoteProfile.phone;
           user.data = mergeUserData(normalizeUserData(user.data), remote ? normalizeUserData(remote) : null);
           clearLoginFailures(lock);
+          phoneUnlockDone();
+          rememberLogin(id, pw);
           enterAppWithUser(user);
           lastPullAt = Date.now();
           await cloudSaveNow();
           recordLoginMeta(uid, id);
+          if (!user.phone) {
+            showToast('전화번호가 등록되어 있지 않습니다. ‘목표 · 백업’ 화면에서 전화번호를 입력해 주세요.', 'error');
+          } else if (!(remoteProfile && remoteProfile.phone)) {
+            savePhone(user.phone); // 이 기기에만 있던 번호를 클라우드에도 저장
+          }
           showToast(`${id}님, 환영합니다! 모든 기기의 기록을 불러왔습니다.`);
           return;
         }
 
         if (!localOk) return fail();
+        if (viaPhone && !phoneMatches(user.phone)) return fail();
         clearLoginFailures(lock);
+        phoneUnlockDone();
+        rememberLogin(id, pw);
         enterAppWithUser(user);
         showToast(`${id}님, 환영합니다! 저장된 데이터를 불러왔습니다.`);
       } finally {
@@ -1697,6 +1825,7 @@
         catch (err2) { return err2.code === 'auth/email-already-in-use' ? fail() : showErr(cloudErrorMessage(err2)); }
       }
       clearLoginFailures(lock);
+      rememberLogin(ADMIN_ID, pw);
       document.getElementById('login-pw').value = '';
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('admin-shell').classList.remove('hidden');
@@ -1716,6 +1845,8 @@
       document.getElementById('admin-shell').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       switchAuthMode('login');
+      document.getElementById('login-pw').value = '';
+      restoreRememberedLogin();
       showToast('관리자 화면에서 로그아웃했습니다.');
     }
 
@@ -1753,7 +1884,8 @@
             meta: { ...meta, loginLog: (meta.loginLog || []).filter(x => x && x.at >= cutoffMs) },
             studyLogs: (data.studyLogs || []).filter(s => s && s.date >= cutoffStr),
             meals: (data.meals || []).filter(m => m && m.date >= cutoffStr),
-            goals: data.goals || {}
+            goals: data.goals || {},
+            phone: (d.profile && d.profile.phone) || ''
           };
         });
       } catch (e) {
@@ -1849,6 +1981,7 @@
         const lastLog = (u.meta.loginLog || []).slice(-1)[0];
         return {
           u, id: u.id,
+          phone: u.phone || '-',
           createdAt: u.meta.createdAt || null,
           lastLoginAt: u.meta.lastLoginAt || null,
           loginCount: Number(u.meta.loginCount) || 0,
@@ -1863,6 +1996,7 @@
         ? adminState.rows.map((r, i) => `
           <tr class="border-b border-ivory-border/70 hover:bg-sage-50 cursor-pointer" onclick="showAdminUserDetail(${i})">
             <td class="py-2 pr-3 font-bold text-sage-900">${esc(r.id)}</td>
+            <td class="py-2 pr-3 tabular-nums whitespace-nowrap">${esc(r.phone)}</td>
             <td class="py-2 pr-3 tabular-nums">${r.createdAt ? formatDateStr(new Date(r.createdAt)) : '-'}</td>
             <td class="py-2 pr-3 tabular-nums">${fmtDateTime(r.lastLoginAt)}</td>
             <td class="py-2 pr-3 tabular-nums">${r.loginCount}</td>
@@ -1871,7 +2005,7 @@
             <td class="py-2 pr-3 tabular-nums">${formatDurationHM(r.avgStudySec)}</td>
             <td class="py-2 pr-3 tabular-nums">${r.avgCal.toLocaleString('ko-KR')} kcal</td>
           </tr>`).join('')
-        : `<tr><td colspan="8" class="py-6 text-center text-[#5A695D]">아직 가입한 사용자가 없습니다.</td></tr>`;
+        : `<tr><td colspan="9" class="py-6 text-center text-[#5A695D]">아직 가입한 사용자가 없습니다.</td></tr>`;
 
       const logs = [];
       docs.forEach(u => (u.meta.loginLog || []).forEach(x => logs.push({ id: u.id, at: x.at, device: x.device })));
@@ -2021,6 +2155,13 @@
         : '최근 3개월 기록이 없습니다.');
     }
 
+    async function submitPhone() {
+      const phone = formatPhone(document.getElementById('set-phone').value);
+      if (!isValidPhone(phone)) { showToast('전화번호를 010-1234-5678 형식으로 입력해 주세요.', 'error'); return; }
+      const ok = await savePhone(phone);
+      showToast(ok ? '전화번호를 저장했습니다.' : '이 기기에는 저장했지만 클라우드 저장은 실패했습니다. 다시 시도해 주세요.', ok ? 'success' : 'error');
+    }
+
     // ---- 계정 보안 (사용자) ----
     async function renderSecuritySection() {
       const sec = document.getElementById('security-section');
@@ -2109,8 +2250,8 @@
     }
 
     function exportAdminCSV() {
-      const rows = [['학번', '가입일', '마지막 로그인', '로그인 횟수', '최근 기기', '기록한 날', '하루 평균 공부(분)', '하루 평균 칼로리(kcal)']];
-      adminState.rows.forEach(r => rows.push([r.id, r.createdAt ? formatDateStr(new Date(r.createdAt)) : '', fmtDateTime(r.lastLoginAt), r.loginCount, r.device, r.days, Math.round(r.avgStudySec / 60), r.avgCal]));
+      const rows = [['학번', '전화번호', '가입일', '마지막 로그인', '로그인 횟수', '최근 기기', '기록한 날', '하루 평균 공부(분)', '하루 평균 칼로리(kcal)']];
+      adminState.rows.forEach(r => rows.push([r.id, r.phone, r.createdAt ? formatDateStr(new Date(r.createdAt)) : '', fmtDateTime(r.lastLoginAt), r.loginCount, r.device, r.days, Math.round(r.avgStudySec / 60), r.avgCal]));
       const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
       downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `대전대간호26_관리자_사용자요약_${getTodayStr()}.csv`);
     }
@@ -2205,6 +2346,7 @@
       document.title = '대전대 간호 26';
       document.getElementById('login-id').value = '';
       document.getElementById('login-pw').value = '';
+      restoreRememberedLogin();
       showToast('로그아웃되었습니다.');
     }
 
@@ -2992,8 +3134,9 @@
         if (k <= 0 && (c + p + f) > 0) { k = 4 * c + 4 * p + 9 * f; est = true; }
         // 칼로리에 비해 탄·단·지 합이 너무 작으면 DB에서 성분 값이 빠진 것으로 표시
         const macroKcal = 4 * c + 4 * p + 9 * f;
-        const missing = k > 0 && (k - macroKcal) > Math.max(30, k * 0.35);
-        return { n: String(x.n), key: normalizeKey(x.n), k: round1(k), c: round1(c), p: round1(p), f: round1(f), m: missing, est };
+        const ce = x.e === 1; // 공식 DB에 탄·지가 없어 같은 종류 음식의 평균 비율로 추정한 값
+        const missing = !ce && k > 0 && (k - macroKcal) > Math.max(30, k * 0.35);
+        return { n: String(x.n), key: normalizeKey(x.n), k: round1(k), c: round1(c), p: round1(p), f: round1(f), m: missing, ce, est };
       });
       if (badge) badge.textContent = `음식 DB ${FOOD_INDEX.length.toLocaleString('ko-KR')}종`;
       const authText = document.getElementById('auth-food-count-text');
@@ -3042,7 +3185,7 @@
         box.innerHTML = res.items.map((it, idx) => `
           <button type="button" data-idx="${idx}" onmousedown="event.preventDefault()" onclick="addFoodFromResult(${idx})"
             class="food-result w-full text-left px-4 py-2.5 hover:bg-sage-50 focus:bg-sage-50 focus:outline-none border-b border-ivory-border last:border-0 flex items-center justify-between gap-3">
-            <span class="text-sm text-sage-900 min-w-0 truncate">${esc(it.n)}${it.m ? ' <span class="text-amber-700 text-[11px]">⚠</span>' : ''}</span>
+            <span class="text-sm text-sage-900 min-w-0 truncate">${esc(it.n)}${it.m ? ' <span class="text-amber-700 text-[11px]">⚠</span>' : ''}${it.ce ? ' <span class="text-sky-700 text-[10px]">추정</span>' : ''}</span>
             <span class="text-[11px] text-[#5A695D] tabular-nums shrink-0">${fmtNum(it.k)} kcal${it.est ? '(추정)' : ''} · 탄${fmtNum(it.c)} 단${fmtNum(it.p)} 지${fmtNum(it.f)}</span>
           </button>`).join('') +
           (res.total > res.items.length ? `<p class="px-4 py-2 text-[11px] text-[#5A695D] bg-ivory-bg">검색 결과 ${res.total.toLocaleString('ko-KR')}개 중 ${res.items.length}개 표시 · 더 자세히 입력하면 좁혀집니다.</p>` : '');
@@ -3058,7 +3201,7 @@
     function addFoodFromResult(idx) {
       const it = lastSearchResults[idx];
       if (!it) return;
-      mealFormState.items.push({ n: it.n, k: it.k, c: it.c, p: it.p, f: it.f, m: it.m, est: it.est, g: 100 });
+      mealFormState.items.push({ n: it.n, k: it.k, c: it.c, p: it.p, f: it.f, m: it.m, ce: it.ce, est: it.est, g: 100 });
       const input = document.getElementById('food-search-input');
       input.value = '';
       hideFoodResults();
@@ -3078,7 +3221,7 @@
           <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-ivory-bg border border-ivory-border">
             <div class="flex-1 min-w-[140px]">
               <p class="text-xs font-bold text-sage-900 truncate" title="${esc(it.n)}">${esc(it.n)}</p>
-              <p class="text-[11px] text-[#5A695D] tabular-nums">${fmtNum(it.k * r)} kcal · 탄 ${fmtNum(it.c * r)} / 단 ${fmtNum(it.p * r)} / 지 ${fmtNum(it.f * r)}g${it.m ? ' <span class="text-amber-700">⚠ 탄·지 값 없음</span>' : ''}</p>
+              <p class="text-[11px] text-[#5A695D] tabular-nums">${fmtNum(it.k * r)} kcal · 탄 ${fmtNum(it.c * r)} / 단 ${fmtNum(it.p * r)} / 지 ${fmtNum(it.f * r)}g${it.m ? ' <span class="text-amber-700">⚠ 탄·지 값 없음</span>' : ''}${it.ce ? ' <span class="text-sky-700">탄·지 추정</span>' : ''}</p>
             </div>
             <div class="flex items-center gap-1">
               ${[0.5, 1, 1.5, 2].map(x => `<button type="button" onclick="setMealItemGrams(${idx}, ${x * 100})" class="px-1.5 py-1 rounded-md text-[11px] font-semibold ${it.g === x * 100 ? 'bg-sage-500 text-white' : 'bg-white border border-ivory-border text-sage-700 hover:border-sage-500'}">${x * 100}g</button>`).join('')}
@@ -3674,6 +3817,7 @@
       document.getElementById('set-protein-goal').value = g.protein;
       document.getElementById('set-fat-goal').value = g.fat;
       updateStorageUsage();
+      document.getElementById('set-phone').value = currentUser.phone || '';
       renderSecuritySection();
       document.getElementById('settings-modal').classList.remove('hidden');
       refreshIcons();
@@ -3872,6 +4016,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       bindEvents();
       renderSoundChannels();
+      restoreRememberedLogin();
       ensureFoodDB();
       refreshIcons();
       renderMealItems();
