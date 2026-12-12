@@ -41,9 +41,17 @@
             async register(email, pw) { return (await authMod.createUserWithEmailAndPassword(auth, email, pw)).user.uid; },
             async signIn(email, pw) { return (await authMod.signInWithEmailAndPassword(auth, email, pw)).user.uid; },
             async signOut() { await authMod.signOut(auth); },
+            async changePassword(oldPw, newPw) {
+              const u = auth.currentUser;
+              if (!u) { const e = new Error('no user'); e.code = 'auth/no-current-user'; throw e; }
+              await authMod.reauthenticateWithCredential(u, authMod.EmailAuthProvider.credential(u.email, oldPw));
+              await authMod.updatePassword(u, newPw);
+            },
             current() { const u = auth.currentUser; return u ? { uid: u.uid, email: u.email } : null; },
             async load(uid) { const s = await fsMod.getDoc(fsMod.doc(db, 'users', uid)); return s.exists() ? s.data() : null; },
             async save(uid, obj) { await fsMod.setDoc(fsMod.doc(db, 'users', uid), obj, { merge: true }); },
+            async getLock(key) { const s = await fsMod.getDoc(fsMod.doc(db, 'loginLocks', key)); return s.exists() ? s.data() : null; },
+            async setLock(key, obj) { await fsMod.setDoc(fsMod.doc(db, 'loginLocks', key), obj); },
             async listAll() { const snap = await fsMod.getDocs(fsMod.collection(db, 'users')); return snap.docs.map(d => ({ uid: d.id, ...d.data() })); }
           };
           state.enabled = true;
@@ -120,10 +128,10 @@
         <!-- Login Form -->
         <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
           <div>
-            <label for="login-id" class="block text-xs font-semibold text-sage-700 mb-1.5">개인 아이디 (ID)</label>
+            <label for="login-id" class="block text-xs font-semibold text-sage-700 mb-1.5">학번</label>
             <div class="relative">
               <i data-lucide="user" class="w-4 h-4 text-sage-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-              <input type="text" id="login-id" required autocomplete="username" placeholder="아이디를 입력하세요"
+              <input type="text" id="login-id" required autocomplete="username" placeholder="학번을 입력하세요" inputmode="numeric"
                 class="w-full pl-10 pr-4 py-2.5 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white transition" />
             </div>
           </div>
@@ -146,8 +154,8 @@
         <form id="register-form" onsubmit="handleRegister(event)" class="space-y-3.5 hidden">
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label for="reg-id" class="block text-xs font-semibold text-sage-700 mb-1">사용할 아이디</label>
-              <input type="text" id="reg-id" required maxlength="30" autocomplete="username" placeholder="예: my_study01"
+              <label for="reg-id" class="block text-xs font-semibold text-sage-700 mb-1">학번</label>
+              <input type="text" id="reg-id" required maxlength="30" autocomplete="username" placeholder="예: 20261234" inputmode="numeric"
                 class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
             </div>
             <div>
@@ -732,11 +740,23 @@
         <div class="h-80"><canvas id="admin-avg-chart"></canvas></div>
       </div>
       <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-bold text-base text-sage-900">로그인 잠금 해제</h2>
+            <p class="text-xs text-[#5A695D]">누군가 장난으로 비밀번호를 5번 틀려 학번이 잠겼을 때 바로 풀어 줍니다.</p>
+          </div>
+          <form class="flex items-center gap-2" onsubmit="event.preventDefault(); adminUnlock(document.getElementById('admin-unlock-id').value); document.getElementById('admin-unlock-id').value='';">
+            <input id="admin-unlock-id" required placeholder="학번" inputmode="numeric" class="w-36 px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+            <button type="submit" class="px-3 py-2 rounded-xl bg-sage-500 hover:bg-sage-600 text-white text-xs font-semibold">잠금 풀기</button>
+          </form>
+        </div>
+      </div>
+      <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
         <h2 class="font-bold text-base text-sage-900 mb-1">사용자 목록</h2>
         <p class="text-xs text-[#5A695D] mb-4">행을 누르면 그 사용자의 최근 기록을 볼 수 있습니다. 비밀번호는 암호화되어 있어 누구도(관리자 포함) 볼 수 없습니다.</p>
         <div class="overflow-x-auto"><table class="w-full text-xs">
           <thead><tr class="text-left text-[#5A695D] border-b border-ivory-border">
-            <th class="py-2 pr-3">아이디</th><th class="py-2 pr-3">가입일</th><th class="py-2 pr-3">마지막 로그인</th><th class="py-2 pr-3">로그인 횟수</th><th class="py-2 pr-3">최근 기기</th><th class="py-2 pr-3">기록한 날</th><th class="py-2 pr-3">하루 평균 공부</th><th class="py-2 pr-3">하루 평균 칼로리</th>
+            <th class="py-2 pr-3">학번</th><th class="py-2 pr-3">가입일</th><th class="py-2 pr-3">마지막 로그인</th><th class="py-2 pr-3">로그인 횟수</th><th class="py-2 pr-3">최근 기기</th><th class="py-2 pr-3">기록한 날</th><th class="py-2 pr-3">하루 평균 공부</th><th class="py-2 pr-3">하루 평균 칼로리</th>
           </tr></thead>
           <tbody id="admin-user-rows"></tbody>
         </table></div>
@@ -910,6 +930,20 @@
         </div>
         <input type="file" id="json-import-input" accept="application/json,.json" class="hidden" onchange="importDataJSON(event)" />
         <p id="storage-usage-text" class="text-[11px] text-[#5A695D] mt-3"></p>
+      </div>
+
+      <div id="security-section" class="mt-6 pt-5 border-t border-ivory-border">
+        <span class="block text-xs font-bold text-sage-800 mb-1">계정 보안</span>
+        <p class="text-[11px] text-[#5A695D] mb-3">모르는 로그인이 보이면 바로 비밀번호를 바꾸세요. 바꾸면 다른 기기에서도 새 비밀번호로 로그인해야 합니다.</p>
+        <form id="pw-change-form" onsubmit="changeMyPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input type="password" id="pw-old" required autocomplete="current-password" placeholder="현재 비밀번호" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          <input type="password" id="pw-new" required minlength="6" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          <input type="password" id="pw-new2" required minlength="6" autocomplete="new-password" placeholder="새 비밀번호 확인" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          <button type="submit" class="sm:col-span-3 py-2.5 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-xs transition">비밀번호 바꾸기</button>
+        </form>
+        <p id="pw-change-msg" class="text-[11px] mt-2 hidden"></p>
+        <span class="block text-xs font-bold text-sage-800 mt-4 mb-2">내 최근 로그인 기록</span>
+        <div id="my-login-log" class="text-[11px] text-[#5A695D] space-y-1 max-h-40 overflow-y-auto"></div>
       </div>
     </div>
   </div>
@@ -1102,12 +1136,15 @@
 
     function cloudErrorMessage(err) {
       const code = (err && err.code) || '';
-      if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-login-credentials'].includes(code)) return '아이디 또는 비밀번호가 일치하지 않습니다.';
-      if (code === 'auth/email-already-in-use') return '이미 등록된 아이디입니다. 다른 아이디를 입력해 주세요.';
+      if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-login-credentials'].includes(code)) return '학번 또는 비밀번호가 일치하지 않습니다.';
+      if (code === 'auth/email-already-in-use') return '이미 가입된 학번입니다. 학번을 다시 확인해 주세요.';
       if (code === 'auth/weak-password') return '비밀번호는 6자 이상으로 정해 주세요.';
       if (code === 'auth/too-many-requests') return '시도가 너무 많습니다. 잠시 후 다시 해 주세요.';
       if (code === 'auth/network-request-failed') return '인터넷 연결을 확인해 주세요.';
       return '클라우드 연결 중 문제가 생겼습니다. 잠시 후 다시 해 주세요.';
+    }
+    function isCredentialError(err) {
+      return ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-login-credentials', 'auth/invalid-email'].includes(err && err.code);
     }
     function isNetworkError(err) { return err && (err.code === 'auth/network-request-failed' || err.code === 'unavailable'); }
 
@@ -1372,6 +1409,72 @@
       regBtn.className = mode === 'login' ? off : on;
     }
 
+    // -------------------------------------------------------------------------
+    // 로그인 5번 실패 → 그 학번만 60분 잠금 (이 기기 + 클라우드에 함께 기록해 다른 기기에서도 적용)
+    // -------------------------------------------------------------------------
+    const LOCK_MAX_FAILS = 5;
+    const LOCK_MINUTES = 60;
+    const STORAGE_LOCKS_KEY = 'fn_login_locks_v1';
+
+    async function lockKeyFor(id) { return (await sha256Hex('login-lock:' + id)).slice(0, 40); }
+    function getLocalLocks() { try { return JSON.parse(safeGetItem(STORAGE_LOCKS_KEY)) || {}; } catch (e) { return {}; } }
+
+    async function readLock(id) {
+      const key = await lockKeyFor(id);
+      const local = getLocalLocks()[key] || { fails: 0, lockedUntil: 0 };
+      let remote = null, remoteOk = false;
+      const api = cloudApi();
+      if (api && api.getLock) {
+        try { remote = await api.getLock(key); remoteOk = true; } catch (e) { remote = null; }
+      }
+      const now = Date.now();
+      const pick = (x) => {
+        if (!x) return { fails: 0, lockedUntil: 0 };
+        if (x.lockedUntil && x.lockedUntil <= now) return { fails: 0, lockedUntil: 0 }; // 잠금 시간이 지나면 처음부터
+        return { fails: Number(x.fails) || 0, lockedUntil: Number(x.lockedUntil) || 0 };
+      };
+      // 서버에 연결되면 서버 기록이 기준(관리자 잠금 해제가 바로 반영), 연결이 안 되면 이 기기 기록 사용
+      if (remoteOk) {
+        const r = pick(remote);
+        const locks = getLocalLocks();
+        if (r.fails === 0 && r.lockedUntil === 0) delete locks[key]; else locks[key] = { ...r, updatedAt: now };
+        safeSetItem(STORAGE_LOCKS_KEY, JSON.stringify(locks));
+        return { key, ...r };
+      }
+      return { key, ...pick(local) };
+    }
+
+    async function writeLock(key, state) {
+      const obj = { fails: Math.round(state.fails), lockedUntil: Math.round(state.lockedUntil), updatedAt: Date.now() };
+      const locks = getLocalLocks();
+      if (obj.fails === 0 && obj.lockedUntil === 0) delete locks[key]; else locks[key] = obj;
+      safeSetItem(STORAGE_LOCKS_KEY, JSON.stringify(locks));
+      const api = cloudApi();
+      if (api && api.setLock) { try { await api.setLock(key, obj); } catch (e) { /* 클라우드 기록 실패 시 이 기기 기준으로만 */ } }
+    }
+
+    function lockMessage(lockedUntil) {
+      const mins = Math.max(1, Math.ceil((lockedUntil - Date.now()) / 60000));
+      const t = new Date(lockedUntil);
+      return `로그인에 ${LOCK_MAX_FAILS}번 실패해서 이 학번은 ${mins}분 동안 로그인할 수 없습니다. (${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 이후 다시 시도)`;
+    }
+
+    // 실패 1번 기록 → 화면에 보여 줄 문구를 돌려줌
+    async function registerLoginFailure(lock) {
+      const fails = lock.fails + 1;
+      if (fails >= LOCK_MAX_FAILS) {
+        const until = Date.now() + LOCK_MINUTES * 60000;
+        await writeLock(lock.key, { fails: LOCK_MAX_FAILS, lockedUntil: until });
+        return lockMessage(until);
+      }
+      await writeLock(lock.key, { fails, lockedUntil: 0 });
+      return `학번 또는 비밀번호가 일치하지 않습니다. (남은 시도 ${LOCK_MAX_FAILS - fails}번)`;
+    }
+
+    async function clearLoginFailures(lock) {
+      if (lock && (lock.fails > 0 || lock.lockedUntil > 0)) await writeLock(lock.key, { fails: 0, lockedUntil: 0 });
+    }
+
     function setFormBusy(form, busy, busyText = '연결 중…') {
       const btn = form && form.querySelector('button[type=submit]');
       if (!btn) return;
@@ -1417,8 +1520,8 @@
       if (!id || !pw) return;
       if (pw.length < 6) return showErr('비밀번호는 6자 이상으로 정해 주세요.');
       const db = getUsersDB();
-      if (id === ADMIN_ID) return showErr('사용할 수 없는 아이디입니다.');
-      if (Object.prototype.hasOwnProperty.call(db, id)) return showErr('이미 등록된 아이디입니다. 다른 아이디를 입력해 주세요.');
+      if (id === ADMIN_ID) return showErr('사용할 수 없는 학번입니다.');
+      if (Object.prototype.hasOwnProperty.call(db, id)) return showErr('이미 가입된 학번입니다. 학번을 다시 확인해 주세요.');
 
       setFormBusy(form, true);
       let cloudUid = null;
@@ -1446,7 +1549,7 @@
         if (cloudUid) {
           await cloudSaveNow();
           recordLoginMeta(cloudUid, id);
-          showToast(`${id}님, 회원가입 완료! 다른 기기에서도 같은 아이디·비밀번호로 로그인하면 기록이 이어집니다.`);
+          showToast(`${id}님, 회원가입 완료! 다른 기기에서도 같은 학번·비밀번호로 로그인하면 기록이 이어집니다.`);
         } else {
           showToast(`${id}님, 회원가입 완료! 이 브라우저에 계정이 저장되었습니다.`);
         }
@@ -1465,7 +1568,14 @@
       errEl.classList.add('hidden');
       if (!id || !pw) return;
 
-      if (id === ADMIN_ID) return handleAdminLogin(pw, form, showErr);
+      setFormBusy(form, true, '확인 중…');
+      await cloudReady();
+      const lock = await readLock(id);
+      setFormBusy(form, false);
+      if (lock.lockedUntil > Date.now()) return showErr(lockMessage(lock.lockedUntil));
+      const fail = async () => showErr(await registerLoginFailure(lock));
+
+      if (id === ADMIN_ID) return handleAdminLogin(pw, form, showErr, lock, fail);
 
       const db = getUsersDB();
       let user = Object.prototype.hasOwnProperty.call(db, id) ? db[id] : null;
@@ -1481,13 +1591,14 @@
             uid = await api.signIn(email, pw);
           } catch (err) {
             if (isNetworkError(err)) {
-              if (!localOk) return showErr('인터넷 연결을 확인해 주세요. (이 기기에 저장된 계정이 아닙니다)');
+              if (!localOk) return showErr('인터넷 연결을 확인해 주세요. (이 기기에 저장된 학번이 아닙니다)');
+              clearLoginFailures(lock);
               enterAppWithUser(user);
               setSyncBadge('relogin');
               showToast('인터넷에 연결되지 않아 이 기기의 기록으로 열었습니다.', 'error');
               return;
             }
-            if (!localOk) return showErr(cloudErrorMessage(err));
+            if (!localOk) return isCredentialError(err) ? fail() : showErr(cloudErrorMessage(err));
             // 동기화 기능이 생기기 전에 이 기기에서 만든 계정 → 클라우드 계정을 만들어 기록을 올림
             try {
               uid = await api.register(email, pw);
@@ -1498,7 +1609,7 @@
                 showToast('비밀번호가 6자보다 짧아 이 기기에서만 저장됩니다. 동기화하려면 6자 이상으로 새로 가입해 주세요.', 'error');
                 return;
               }
-              return showErr(err2.code === 'auth/email-already-in-use' ? cloudErrorMessage(err) : cloudErrorMessage(err2));
+              return err2.code === 'auth/email-already-in-use' ? fail() : showErr(cloudErrorMessage(err2));
             }
           }
 
@@ -1515,6 +1626,7 @@
           }
           user.cloudUid = uid;
           user.data = mergeUserData(normalizeUserData(user.data), remote ? normalizeUserData(remote) : null);
+          clearLoginFailures(lock);
           enterAppWithUser(user);
           lastPullAt = Date.now();
           await cloudSaveNow();
@@ -1523,7 +1635,8 @@
           return;
         }
 
-        if (!localOk) return showErr('아이디 또는 비밀번호가 일치하지 않습니다.');
+        if (!localOk) return fail();
+        clearLoginFailures(lock);
         enterAppWithUser(user);
         showToast(`${id}님, 환영합니다! 저장된 데이터를 불러왔습니다.`);
       } finally {
@@ -1569,7 +1682,7 @@
       } catch (e) { /* 로그인 기록 실패는 사용에 영향 없음 */ }
     }
 
-    async function handleAdminLogin(pw, form, showErr) {
+    async function handleAdminLogin(pw, form, showErr, lock, fail) {
       if (!(await cloudReady())) {
         return showErr('관리자 화면은 클라우드(Firebase) 연결 후 사용할 수 있습니다. 지금은 기록이 각 기기에만 있어 모을 수 없습니다.');
       }
@@ -1581,8 +1694,9 @@
         if (isNetworkError(err)) return showErr(cloudErrorMessage(err));
         // 관리자 계정이 아직 없으면 처음 로그인할 때 만듦
         try { await api.register(email, pw); }
-        catch (err2) { return showErr(err2.code === 'auth/email-already-in-use' ? '아이디 또는 비밀번호가 일치하지 않습니다.' : cloudErrorMessage(err2)); }
+        catch (err2) { return err2.code === 'auth/email-already-in-use' ? fail() : showErr(cloudErrorMessage(err2)); }
       }
+      clearLoginFailures(lock);
       document.getElementById('login-pw').value = '';
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('admin-shell').classList.remove('hidden');
@@ -1890,11 +2004,12 @@
       if (!r) return;
       const u = r.u;
       document.getElementById('admin-detail-title').textContent = `${u.id} 님의 최근 기록`;
+      setTimeout(() => renderAdminAccountBox(u.id), 0);
       const byDate = {};
       u.studyLogs.forEach(s => { (byDate[s.date] = byDate[s.date] || { s: 0, meals: [] }).s += Number(s.seconds) || 0; });
       u.meals.forEach(m => { (byDate[m.date] = byDate[m.date] || { s: 0, meals: [] }).meals.push(m); });
       const dates = Object.keys(byDate).sort().reverse();
-      document.getElementById('admin-user-detail').innerHTML = dates.length
+      document.getElementById('admin-user-detail').innerHTML = `<div id="admin-account-box" class="mb-3"></div>` + (dates.length
         ? dates.map(d => {
             const x = byDate[d];
             const kcal = x.meals.reduce((a, m) => a + (Number(m.calories) || 0), 0);
@@ -1903,11 +2018,98 @@
               ${x.meals.map(m => `<p class="mt-0.5">[${esc(m.type)}] ${esc(m.name)} · ${fmtNum(m.calories)} kcal ${esc(m.emoji || '')}${mealItemsText(m) ? ` <span class="text-sage-700">(${esc(mealItemsText(m))})</span>` : ''}</p>`).join('')}
             </div>`;
           }).join('')
-        : '최근 3개월 기록이 없습니다.';
+        : '최근 3개월 기록이 없습니다.');
+    }
+
+    // ---- 계정 보안 (사용자) ----
+    async function renderSecuritySection() {
+      const sec = document.getElementById('security-section');
+      const logEl = document.getElementById('my-login-log');
+      const cloud = isCloudSession();
+      document.getElementById('pw-change-form').classList.toggle('hidden', !cloud);
+      document.getElementById('pw-change-msg').classList.add('hidden');
+      if (!cloud) {
+        logEl.textContent = currentUser && currentUser.localOnly
+          ? '샘플 계정은 이 기기에서만 쓰여 보안 설정이 없습니다.'
+          : '인터넷에 연결된 상태로 로그인하면 비밀번호 변경과 로그인 기록을 볼 수 있습니다.';
+        return;
+      }
+      logEl.textContent = '불러오는 중…';
+      try {
+        const doc = await cloudApi().load(currentUser.cloudUid);
+        const log = ((doc && doc.meta && doc.meta.loginLog) || []).slice().sort((a, b) => b.at - a.at).slice(0, 20);
+        logEl.innerHTML = log.length ? log.map(x => `<div class="tabular-nums">${fmtDateTime(x.at)} · ${esc(x.device || '')}</div>`).join('') : '기록이 없습니다.';
+      } catch (e) { logEl.textContent = '로그인 기록을 불러오지 못했습니다.'; }
+    }
+
+    async function changeMyPassword(e) {
+      e.preventDefault();
+      const msg = document.getElementById('pw-change-msg');
+      const show = (t, ok) => { msg.textContent = t; msg.className = `text-[11px] mt-2 font-semibold ${ok ? 'text-sage-700' : 'text-red-600'}`; };
+      const oldPw = document.getElementById('pw-old').value;
+      const newPw = document.getElementById('pw-new').value;
+      const newPw2 = document.getElementById('pw-new2').value;
+      if (newPw.length < 6) return show('새 비밀번호는 6자 이상이어야 합니다.', false);
+      if (newPw !== newPw2) return show('새 비밀번호 두 칸이 서로 다릅니다.', false);
+      if (newPw === oldPw) return show('지금과 다른 비밀번호로 정해 주세요.', false);
+      const api = cloudApi();
+      if (!api || !api.changePassword || !isCloudSession()) return show('로그인 상태(인터넷 연결)에서만 바꿀 수 있습니다.', false);
+      const form = document.getElementById('pw-change-form');
+      setFormBusy(form, true, '바꾸는 중…');
+      try {
+        await api.changePassword(oldPw, newPw);
+        // 이 기기의 비밀번호 확인값도 새 비밀번호로 맞춤
+        currentUser.salt = randomHex(16);
+        currentUser.passwordHash = await hashPassword(newPw, currentUser.salt);
+        persistCurrentUser(false);
+        form.reset();
+        show('비밀번호를 바꿨습니다. 다른 기기에서는 새 비밀번호로 다시 로그인해 주세요.', true);
+      } catch (err) {
+        show(isCredentialError(err) ? '현재 비밀번호가 맞지 않습니다.' : cloudErrorMessage(err), false);
+      } finally {
+        setFormBusy(form, false);
+      }
+    }
+
+    // ---- 관리자: 잠금 해제 · 계정 정리 ----
+    async function adminUnlock(id) {
+      id = String(id || '').trim();
+      if (!id) return;
+      const key = await lockKeyFor(id);
+      try {
+        await cloudApi().setLock(key, { fails: 0, lockedUntil: 0, updatedAt: Date.now() });
+        showToast(`${id} 학번의 로그인 잠금을 풀었습니다.`);
+      } catch (e) {
+        showToast('잠금을 풀지 못했습니다. Firestore 규칙(loginLocks)을 확인해 주세요.', 'error');
+      }
+      const cur = document.getElementById('admin-lock-status');
+      if (cur && cur.dataset.id === id) renderAdminAccountBox(id);
+    }
+
+    async function renderAdminAccountBox(id) {
+      const box = document.getElementById('admin-account-box');
+      if (!box) return;
+      let lockText = '확인 중…';
+      try {
+        const st = await readLock(id);
+        lockText = st.lockedUntil > Date.now()
+          ? `🔒 잠김 (${Math.ceil((st.lockedUntil - Date.now()) / 60000)}분 남음)`
+          : (st.fails > 0 ? `실패 ${st.fails}번 (잠기지 않음)` : '정상');
+      } catch (e) { lockText = '확인 못 함'; }
+      const email = await idToEmail(id);
+      box.innerHTML = `
+        <div class="p-3 rounded-2xl bg-ivory-bg border border-ivory-border space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span>로그인 상태: <b id="admin-lock-status" data-id="${esc(id)}" class="text-sage-900">${esc(lockText)}</b></span>
+            <button type="button" onclick="adminUnlock('${esc(id)}')" class="px-2.5 py-1 rounded-lg bg-sage-500 hover:bg-sage-600 text-white text-[11px] font-semibold">잠금·실패 횟수 초기화</button>
+          </div>
+          <div class="break-all">Firebase 계정 주소: <code class="text-sage-900">${esc(email)}</code></div>
+          <p class="text-[11px]">남이 이 학번을 먼저 가입했다면: Firebase 콘솔 → Authentication에서 위 주소를 검색해 계정을 삭제하고, Firestore에서 이 사용자 문서를 지운 뒤 본인이 다시 가입하게 하세요.</p>
+        </div>`;
     }
 
     function exportAdminCSV() {
-      const rows = [['아이디', '가입일', '마지막 로그인', '로그인 횟수', '최근 기기', '기록한 날', '하루 평균 공부(분)', '하루 평균 칼로리(kcal)']];
+      const rows = [['학번', '가입일', '마지막 로그인', '로그인 횟수', '최근 기기', '기록한 날', '하루 평균 공부(분)', '하루 평균 칼로리(kcal)']];
       adminState.rows.forEach(r => rows.push([r.id, r.createdAt ? formatDateStr(new Date(r.createdAt)) : '', fmtDateTime(r.lastLoginAt), r.loginCount, r.device, r.days, Math.round(r.avgStudySec / 60), r.avgCal]));
       const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
       downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `대전대간호26_관리자_사용자요약_${getTodayStr()}.csv`);
@@ -3472,6 +3674,7 @@
       document.getElementById('set-protein-goal').value = g.protein;
       document.getElementById('set-fat-goal').value = g.fat;
       updateStorageUsage();
+      renderSecuritySection();
       document.getElementById('settings-modal').classList.remove('hidden');
       refreshIcons();
     }
@@ -3686,7 +3889,7 @@
       cloudReady(15000).then(ok => {
         if (!ok) return;
         document.getElementById('auth-storage-badge').textContent = '☁ 여러 기기 동기화';
-        document.getElementById('reg-storage-note').textContent = '같은 아이디·비밀번호로 다른 기기(휴대폰·노트북)에서 로그인하면 기록이 이어집니다. 사진은 찍은 기기에만 저장됩니다.';
+        document.getElementById('reg-storage-note').textContent = '같은 학번·비밀번호로 다른 기기(휴대폰·노트북)에서 로그인하면 기록이 이어집니다. 사진은 찍은 기기에만 저장됩니다.';
         if (currentUser) { refreshSyncBadge(); pullFromCloud(false); }
       });
     });
