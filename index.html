@@ -33,6 +33,14 @@
             import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`)
           ]);
           const app = appMod.initializeApp(cfg);
+          // 앱 체크: 이 사이트에서 온 요청만 서버가 받도록 함 (프로그램으로 직접 로그인 시도·잠금 우회 차단)
+          if (window.APP_CHECK_SITE_KEY) {
+            try {
+              const acMod = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app-check.js`);
+              acMod.initializeAppCheck(app, { provider: new acMod.ReCaptchaV3Provider(window.APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+              state.appCheck = true;
+            } catch (e) { console.warn('앱 체크 설정 실패:', e); }
+          }
           const auth = authMod.getAuth(app);
           await authMod.setPersistence(auth, authMod.browserLocalPersistence);
           const db = fsMod.getFirestore(app);
@@ -58,6 +66,17 @@
             },
             async getLock(key) { const s = await withTimeout(fsMod.getDoc(fsMod.doc(db, 'loginLocks', key)), 6000); return s.exists() ? s.data() : null; },
             async setLock(key, obj) { await withTimeout(fsMod.setDoc(fsMod.doc(db, 'loginLocks', key), obj), 6000); },
+            // 공부·식사 기록은 월별 문서(users/{uid}/months/YYYY-MM)에 나눠 저장 → 문서 1개 용량(1MB) 한도에 걸리지 않음
+            async loadMonths(uid, sinceMonth) {
+              const col = fsMod.collection(db, 'users', uid, 'months');
+              const q = sinceMonth ? fsMod.query(col, fsMod.where(fsMod.documentId(), '>=', sinceMonth)) : col;
+              const snap = await withTimeout(fsMod.getDocs(q), 20000);
+              return snap.docs.map(d => ({ month: d.id, ...d.data() }));
+            },
+            async saveMonth(uid, month, obj) {
+              const email = auth.currentUser ? auth.currentUser.email : null;
+              await withTimeout(fsMod.setDoc(fsMod.doc(db, 'users', uid, 'months', month), { ...obj, email }));
+            },
             async listAll() { const snap = await withTimeout(fsMod.getDocs(fsMod.collection(db, 'users')), 20000); return snap.docs.map(d => ({ uid: d.id, ...d.data() })); }
           };
           state.enabled = true;
@@ -175,8 +194,8 @@
                 class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
             </div>
             <div>
-              <label for="reg-pw" class="block text-xs font-semibold text-sage-700 mb-1">비밀번호 (6자 이상)</label>
-              <input type="password" id="reg-pw" required minlength="6" autocomplete="new-password" placeholder="비밀번호 설정"
+              <label for="reg-pw" class="block text-xs font-semibold text-sage-700 mb-1">비밀번호 (8자 이상, 영문+숫자)</label>
+              <input type="password" id="reg-pw" required minlength="8" autocomplete="new-password" placeholder="비밀번호 설정"
                 class="w-full px-3.5 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm focus:outline-none focus:border-sage-500 focus:bg-white" />
             </div>
           </div>
@@ -391,6 +410,7 @@
                     </div>
                     <p id="sound-source-note" class="text-xs text-[#5A695D]">슬라이더를 움직이면 실제 녹음된 자연의 소리가 이어서 반복 재생됩니다.</p>
                     <p id="audio-status" class="text-[11px] mt-1 text-[#5A695D]">소리 상태: 아직 켜지 않음</p>
+                    <button type="button" id="audio-mode-btn" onclick="toggleAudioMode()" class="mt-1 text-[11px] underline text-sage-700 hover:text-sage-900">소리가 안 나면 눌러 주세요 (기본 재생 방식으로 바꾸기)</button>
                   </div>
                 </div>
 
@@ -968,8 +988,8 @@
         <p class="text-[11px] text-[#5A695D] mb-3">모르는 로그인이 보이면 바로 비밀번호를 바꾸세요. 바꾸면 다른 기기에서도 새 비밀번호로 로그인해야 합니다.</p>
         <form id="pw-change-form" onsubmit="changeMyPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input type="password" id="pw-old" required autocomplete="current-password" placeholder="현재 비밀번호" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
-          <input type="password" id="pw-new" required minlength="6" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
-          <input type="password" id="pw-new2" required minlength="6" autocomplete="new-password" placeholder="새 비밀번호 확인" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          <input type="password" id="pw-new" required minlength="8" autocomplete="new-password" placeholder="새 비밀번호 (8자 이상, 영문+숫자)" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
+          <input type="password" id="pw-new2" required minlength="8" autocomplete="new-password" placeholder="새 비밀번호 확인" class="px-3 py-2 bg-ivory-bg border border-ivory-border rounded-xl text-sm" />
           <button type="submit" class="sm:col-span-3 py-2.5 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-xs transition">비밀번호 바꾸기</button>
         </form>
         <p id="pw-change-msg" class="text-[11px] mt-2 hidden"></p>
@@ -1226,10 +1246,9 @@
       const userAtStart = currentUser;
       const api = cloudApi();
       cloudSaving = (async () => {
-        const doc = await api.load(userAtStart.cloudUid); // 읽기에 실패하면 저장하지 않음(빈 기록으로 덮어쓰기 방지)
+        const loaded = await cloudLoadAll(userAtStart.cloudUid); // 읽기에 실패하면 저장하지 않음(빈 기록으로 덮어쓰기 방지)
         if (currentUser !== userAtStart) return false;
-        let remote = null;
-        if (doc && doc.payload) { try { remote = JSON.parse(doc.payload); } catch (e) { remote = null; } }
+        const remote = loaded.data;
         if (remote && typeof remote === 'object') {
           const before = JSON.stringify(userAtStart.data);
           const merged = normalizeUserData(mergeUserData(userAtStart.data, normalizeUserData(remote)));
@@ -1241,12 +1260,20 @@
             if (activeTab === 'calendar') renderAnalyticsCharts();
           }
         }
-        const payload = JSON.stringify(dataForCloud(userAtStart.data));
+        // 월별 문서: 바뀐 달만 올림. 먼저 월별 기록을 올리고, 마지막에 설정(본문)을 올림
+        const { core, months } = splitForCloud(userAtStart.data);
+        const allMonths = new Set([...Object.keys(months), ...Object.keys(loaded.monthMap)]);
+        for (const m of Array.from(allMonths).sort()) {
+          const body = JSON.stringify(months[m] || { studyLogs: [], meals: [] });
+          if (loaded.monthMap[m] === body) continue;
+          if (api.saveMonth) await api.saveMonth(userAtStart.cloudUid, m, { payload: body, updatedAt: Date.now() });
+        }
+        const payload = JSON.stringify(api.saveMonth ? core : dataForCloud(userAtStart.data));
         if (payload.length > 700000 && !payloadWarned) {
           payloadWarned = true;
-          showToast('기록이 많아 클라우드 저장 한도에 가까워지고 있습니다. 관리자에게 알려 주세요.', 'error');
+          showToast('설정·프리셋이 너무 많아 클라우드 저장 한도에 가까워지고 있습니다. 관리자에게 알려 주세요.', 'error');
         }
-        await api.save(userAtStart.cloudUid, { id: userAtStart.id, payload, updatedAt: userAtStart.data.updatedAt || Date.now() });
+        await api.save(userAtStart.cloudUid, { id: userAtStart.id, payload, storage: api.saveMonth ? 'monthly-v1' : 'single', updatedAt: userAtStart.data.updatedAt || Date.now() });
         return true;
       })();
       try {
@@ -1261,10 +1288,47 @@
       }
     }
 
+    const monthOf = (d) => String(d || '').slice(0, 7);
+    const byId = (a, b) => String(a.id).localeCompare(String(b.id));
+
+    // 클라우드 기록을 본문 + 월별 문서에서 모아 하나로 합침 (예전 방식으로 본문에 들어 있던 기록도 함께)
+    async function cloudLoadAll(uid) {
+      const api = cloudApi();
+      const [doc, months] = await Promise.all([api.load(uid), api.loadMonths ? api.loadMonths(uid) : Promise.resolve([])]);
+      let data = null;
+      if (doc && doc.payload) { try { data = JSON.parse(doc.payload); } catch (e) { data = null; } }
+      if (data && typeof data !== 'object') data = null;
+      const monthMap = {};
+      if (months.length || data) {
+        data = data || {};
+        const logs = new Map(), meals = new Map();
+        (Array.isArray(data.studyLogs) ? data.studyLogs : []).forEach(s => s && s.id && logs.set(s.id, s));
+        (Array.isArray(data.meals) ? data.meals : []).forEach(m => m && m.id && meals.set(m.id, m));
+        months.forEach(mo => {
+          monthMap[mo.month] = mo.payload || '';
+          let x = {};
+          try { x = JSON.parse(mo.payload || '{}') || {}; } catch (e) { x = {}; }
+          (Array.isArray(x.studyLogs) ? x.studyLogs : []).forEach(s => s && s.id && logs.set(s.id, s));
+          (Array.isArray(x.meals) ? x.meals : []).forEach(m => m && m.id && meals.set(m.id, m));
+        });
+        data.studyLogs = Array.from(logs.values());
+        data.meals = Array.from(meals.values());
+      }
+      return { doc, data, monthMap };
+    }
+
     async function cloudLoadData(uid) {
-      const doc = await cloudApi().load(uid);
-      if (!doc || !doc.payload) return null;
-      try { return JSON.parse(doc.payload); } catch (e) { return null; }
+      return (await cloudLoadAll(uid)).data;
+    }
+
+    // 올릴 자료를 '설정 본문'과 '월별 기록'으로 나눔 (같은 내용이면 같은 글자가 되도록 정렬)
+    function splitForCloud(data) {
+      const clean = dataForCloud(data);
+      const months = {};
+      clean.studyLogs.slice().sort(byId).forEach(s => { (months[monthOf(s.date)] = months[monthOf(s.date)] || { studyLogs: [], meals: [] }).studyLogs.push(s); });
+      clean.meals.slice().sort(byId).forEach(m => { (months[monthOf(m.date)] = months[monthOf(m.date)] || { studyLogs: [], meals: [] }).meals.push(m); });
+      const core = { ...clean, studyLogs: [], meals: [] };
+      return { core, months };
     }
 
     // 두 기기의 기록을 합침: 공부·식사 기록은 모두 모으고(삭제한 것은 제외), 목표·설정은 더 최근에 바꾼 쪽을 따름
@@ -1343,8 +1407,9 @@
           if (activeTab === 'calendar') renderAnalyticsCharts();
         }
         // 이 기기에만 있던 기록이 있으면 클라우드에도 올림
-        const mergedCloud = JSON.stringify(dataForCloud(merged));
-        if (!remote || JSON.stringify(dataForCloud(normalizeUserData(remote))) !== mergedCloud) await cloudSaveNow();
+        // 내용이 같으면(순서만 다르면) 다시 올리지 않음
+        const canon = (d) => { const s = splitForCloud(d); s.core.deletedIds = (s.core.deletedIds || []).slice().sort(); delete s.core.updatedAt; return JSON.stringify(s); };
+        if (!remote || canon(normalizeUserData(remote)) !== canon(merged)) await cloudSaveNow();
         else setSyncBadge('ok');
         if (manual) showToast('다른 기기의 기록과 동기화했습니다.');
       } catch (e) {
@@ -1646,6 +1711,14 @@
       }
     }
 
+    // 새 비밀번호 규칙: 8자 이상, 영문과 숫자를 모두 포함 (짐작해서 맞히기 어렵게)
+    function passwordProblem(pw) {
+      if (String(pw).length < 8) return '비밀번호는 8자 이상으로 정해 주세요.';
+      if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return '비밀번호에 영문과 숫자를 모두 넣어 주세요. (예: nurse2026)';
+      if (/^(.)\1+$/.test(pw) || /^(?:0123|1234|2345|3456|4567|5678|6789|abcd|qwer|asdf)/i.test(pw)) return '너무 쉬운 비밀번호입니다. 다른 비밀번호로 정해 주세요.';
+      return '';
+    }
+
     // 이 기기에 저장된 계정의 비밀번호 확인 (예전 버전의 원문 비밀번호는 해시로 바꿔 저장)
     async function verifyLocalPassword(user, pw, db) {
       if (!user) return false;
@@ -1673,11 +1746,12 @@
       errEl.classList.add('hidden');
 
       if (!id || !pw) return;
-      if (pw.length < 6) return showErr('비밀번호는 6자 이상으로 정해 주세요.');
       const phone = formatPhone(document.getElementById('reg-phone').value);
       if (!isValidPhone(phone)) return showErr('전화번호를 010-1234-5678 형식으로 입력해 주세요.');
       const db = getUsersDB();
       if (id === ADMIN_ID || id === 'sample_scholar') return showErr('사용할 수 없는 학번입니다.');
+      const pwProblem = passwordProblem(pw);
+      if (pwProblem) return showErr(pwProblem);
       if (Object.prototype.hasOwnProperty.call(db, id)) return showErr('이미 가입된 학번입니다. 학번을 다시 확인해 주세요.');
 
       setFormBusy(form, true);
@@ -1812,9 +1886,9 @@
 
           let remote = null, remoteProfile = null;
           try {
-            const rawDoc = await api.load(uid);
-            remoteProfile = rawDoc && rawDoc.profile ? rawDoc.profile : null;
-            remote = rawDoc && rawDoc.payload ? JSON.parse(rawDoc.payload) : null;
+            const loaded = await cloudLoadAll(uid);
+            remoteProfile = loaded.doc && loaded.doc.profile ? loaded.doc.profile : null;
+            remote = loaded.data;
           } catch (err) { /* 아래에서 이 기기 기록으로 진행 */ }
           if (!user) {
             const salt = randomHex(16);
@@ -1982,10 +2056,28 @@
         adminState.feedback.sort((a, b) => b.at - a.at);
         const arr = (x) => Array.isArray(x) ? x : [];
         const okDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && s >= cutoffStr;
+        // 각 사용자의 최근 3개월 월별 기록을 함께 읽음
+        const sinceMonth = cutoffStr.slice(0, 7);
+        const monthsByUid = new Map();
+        if (api.loadMonths) {
+          await Promise.all(others.map(async d => {
+            try { monthsByUid.set(d.uid, await api.loadMonths(d.uid, sinceMonth)); } catch (e) { monthsByUid.set(d.uid, []); }
+          }));
+        }
         adminState.docs = others.map(d => {
           let data = {};
           try { data = d.payload ? JSON.parse(d.payload) : {}; } catch (e) { data = {}; }
           if (!data || typeof data !== 'object') data = {};
+          const extraLogs = [], extraMeals = [];
+          (monthsByUid.get(d.uid) || []).forEach(mo => {
+            let x = {};
+            try { x = JSON.parse(mo.payload || '{}') || {}; } catch (e) { x = {}; }
+            arr(x.studyLogs).forEach(s => extraLogs.push(s));
+            arr(x.meals).forEach(m => extraMeals.push(m));
+          });
+          const dedupe = (list) => { const mp = new Map(); list.forEach(x => { if (x && typeof x === 'object') mp.set(x.id || Math.random(), x); }); return Array.from(mp.values()); };
+          data.studyLogs = dedupe([...arr(data.studyLogs), ...extraLogs]);
+          data.meals = dedupe([...arr(data.meals), ...extraMeals]);
           const meta = (d.meta && typeof d.meta === 'object') ? d.meta : {};
           return {
             uid: d.uid,
@@ -2301,7 +2393,8 @@
       const oldPw = document.getElementById('pw-old').value;
       const newPw = document.getElementById('pw-new').value;
       const newPw2 = document.getElementById('pw-new2').value;
-      if (newPw.length < 6) return show('새 비밀번호는 6자 이상이어야 합니다.', false);
+      const pwProblem = passwordProblem(newPw);
+      if (pwProblem) return show(pwProblem, false);
       if (newPw !== newPw2) return show('새 비밀번호 두 칸이 서로 다릅니다.', false);
       if (newPw === oldPw) return show('지금과 다른 비밀번호로 정해 주세요.', false);
       const api = cloudApi();
@@ -2526,7 +2619,8 @@
       isPlaying: false,
       isMuted: false,
       fallbackNotified: false,
-      channels: Object.fromEntries(CHANNELS.map(k => [k, { gain: null, volume: 0, buffer: null, loading: null, started: false, loopTimer: null, idleTimer: null, gen: 0, sources: new Set(), usingFallback: false }]))
+      mode: (() => { try { return localStorage.getItem('fn_audio_mode') === 'html' ? 'html' : 'webaudio'; } catch (e) { return 'webaudio'; } })(),
+      channels: Object.fromEntries(CHANNELS.map(k => [k, { gain: null, volume: 0, buffer: null, loading: null, started: false, loopTimer: null, idleTimer: null, gen: 0, sources: new Set(), usingFallback: false, el: null, htmlPending: false }]))
     };
 
     // 아이폰: 무음(진동) 스위치가 켜져 있어도 소리가 나도록 '재생' 모드로 지정 (iOS 17 이상)
@@ -2554,8 +2648,14 @@
     // 아이폰·아이패드 사파리는 '손을 뗄 때(touchend)·클릭'에서만 소리를 켜 줌 (pointerdown은 인정되지 않음)
     ['touchend', 'click', 'keydown'].forEach(evt =>
       document.addEventListener(evt, () => {
-        if (!audioUnlocked || (audioEngine.ctx && audioEngine.ctx.state !== 'running')) unlockAudioOnGesture();
+        if (audioEngine.needHtmlFallback && audioEngine.ctx && audioEngine.ctx.state !== 'running') {
+          audioEngine.needHtmlFallback = false;
+          switchToHtmlAudio(false);
+        } else if (audioEngine.mode !== 'html' && (!audioUnlocked || (audioEngine.ctx && audioEngine.ctx.state !== 'running'))) {
+          unlockAudioOnGesture();
+        }
         if (audioEngine.isPlaying) startSilentKeeper();
+        retryHtmlPending();
         updateAudioStatus();
       }, { capture: true, passive: true })
     );
@@ -2596,6 +2696,13 @@
       const ctx = audioEngine.ctx;
       const active = CHANNELS.filter(k => audioEngine.channels[k].started);
       let msg;
+      if (audioEngine.mode === 'html') {
+        const pending = CHANNELS.filter(k => audioEngine.channels[k].htmlPending).length;
+        msg = pending ? '소리 상태: 기본 재생 방식 — 화면을 한 번 눌러 주세요' : (active.length ? `소리 상태: 기본 재생 방식으로 재생 중 (${active.length}개) ✓` : '소리 상태: 기본 재생 방식 준비됨 ✓');
+        el.textContent = msg;
+        el.className = `text-[11px] mt-1 ${pending ? 'text-red-600 font-semibold' : 'text-[#5A695D]'}`;
+        return;
+      }
       if (!ctx) msg = '소리 상태: 아직 켜지 않음';
       else if (ctx.state === 'running') msg = active.length ? `소리 상태: 재생 중 (${active.length}개) ✓` : '소리 상태: 준비됨 ✓';
       else msg = '소리 상태: 막혀 있음 — 화면을 한 번 눌러 주세요';
@@ -2728,6 +2835,7 @@
     // 소리를 끈 채널은 재생과 메모리(풀어 둔 소리 데이터)를 정리 → 휴대폰 배터리·메모리 절약
     function stopChannel(name) {
       const ch = audioEngine.channels[name];
+      if (ch.el) htmlStop(name);
       clearTimeout(ch.loopTimer);
       ch.loopTimer = null;
       ch.gen++;
@@ -2743,6 +2851,92 @@
       updateAudioStatus();
     }
 
+    // ---- 기본 재생 방식(HTML 오디오): 사파리가 Web Audio를 막을 때 쓰는 대체 엔진 ----
+    function isAppleTouch() {
+      return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+    function htmlEnsure(name) {
+      const ch = audioEngine.channels[name];
+      const url = (window.SOUND_FILES || {})[name];
+      if (!url) return;
+      if (!ch.el) {
+        ch.el = new Audio(url);
+        ch.el.loop = true;
+        ch.el.preload = 'auto';
+        ch.el.setAttribute('playsinline', '');
+      }
+      ch.el.muted = audioEngine.isMuted;
+      htmlApplyVolume(name);
+      if (ch.el.paused && audioEngine.isPlaying && ch.volume > 0) {
+        const pr = ch.el.play();
+        if (pr && pr.catch) pr.catch(() => { ch.htmlPending = true; updateAudioStatus(); });
+        else ch.htmlPending = false;
+        if (pr && pr.then) pr.then(() => { ch.htmlPending = false; updateAudioStatus(); });
+      }
+      ch.started = true;
+    }
+    function htmlApplyVolume(name) {
+      const ch = audioEngine.channels[name];
+      if (!ch.el) return;
+      const v = audioEngine.isPlaying ? Math.min(1, ch.volume * 0.9) : 0;
+      try { ch.el.volume = v; } catch (e) { /* 아이폰·아이패드는 소리 크기를 기기 버튼으로만 조절 */ }
+      if (v === 0 && !ch.el.paused) ch.el.pause();
+      if (v > 0 && ch.el.paused) { const pr = ch.el.play(); if (pr && pr.catch) pr.catch(() => { ch.htmlPending = true; }); }
+    }
+    function htmlStop(name) {
+      const ch = audioEngine.channels[name];
+      if (ch.el) { try { ch.el.pause(); ch.el.removeAttribute('src'); ch.el.load(); } catch (e) { /* ignore */ } ch.el = null; }
+      ch.htmlPending = false;
+      ch.started = false;
+    }
+    function retryHtmlPending() {
+      if (audioEngine.mode !== 'html') return;
+      CHANNELS.forEach(k => {
+        const ch = audioEngine.channels[k];
+        if (ch.el && ch.volume > 0 && audioEngine.isPlaying && ch.el.paused) {
+          const pr = ch.el.play();
+          if (pr && pr.then) pr.then(() => { ch.htmlPending = false; updateAudioStatus(); }).catch(() => {});
+        }
+      });
+    }
+    // 기본 재생 방식으로 바꿈 (버튼을 누른 순간에 실행되어야 사파리가 허락함)
+    function switchToHtmlAudio(manual) {
+      if (audioEngine.mode === 'html') { if (manual) retryHtmlPending(); return; }
+      CHANNELS.forEach(k => { if (audioEngine.channels[k].started) stopChannel(k); });
+      audioEngine.mode = 'html';
+      try { localStorage.setItem('fn_audio_mode', 'html'); } catch (e) { /* ignore */ }
+      if (!audioEngine.isPlaying && CHANNELS.some(k => audioEngine.channels[k].volume > 0)) audioEngine.isPlaying = true;
+      CHANNELS.forEach(k => { if (audioEngine.channels[k].volume > 0) htmlEnsure(k); });
+      updateMasterAudioUI();
+      updateAudioStatus();
+      updateAudioModeButton();
+      showToast(isAppleTouch()
+        ? '기본 재생 방식으로 바꿨습니다. 아이패드·아이폰에서는 전체 소리 크기를 기기 버튼으로 조절해 주세요.'
+        : '기본 재생 방식으로 바꿨습니다.');
+    }
+
+    function toggleAudioMode() {
+      if (audioEngine.mode === 'html') {
+        // 고급 방식(각 소리 크기 조절 가능)으로 되돌림
+        CHANNELS.forEach(k => { if (audioEngine.channels[k].el) htmlStop(k); });
+        audioEngine.mode = 'webaudio';
+        try { localStorage.removeItem('fn_audio_mode'); } catch (e) { /* ignore */ }
+        if (unlockAndEnsureAudioContext()) CHANNELS.forEach(k => { if (audioEngine.channels[k].volume > 0 && audioEngine.isPlaying) ensureChannelPlaying(k); });
+        showToast('고급 재생 방식으로 되돌렸습니다.');
+      } else {
+        if (!CHANNELS.some(k => audioEngine.channels[k].volume > 0)) { setChannelVolumeInternal('forest', 45); setChannelVolumeInternal('water', 40); }
+        audioEngine.isPlaying = true;
+        switchToHtmlAudio(true);
+      }
+      updateAudioModeButton();
+      updateMasterAudioUI();
+      updateAudioStatus();
+    }
+    function updateAudioModeButton() {
+      const b = document.getElementById('audio-mode-btn');
+      if (b) b.textContent = audioEngine.mode === 'html' ? '고급 재생 방식으로 되돌리기 (소리별 크기 조절)' : '소리가 안 나면 눌러 주세요 (기본 재생 방식으로 바꾸기)';
+    }
+
     function scheduleStopIfIdle(name) {
       const ch = audioEngine.channels[name];
       clearTimeout(ch.idleTimer);
@@ -2752,7 +2946,8 @@
     }
 
     function ensureChannelPlaying(name) {
-      if (!unlockAndEnsureAudioContext()) return;
+      if (audioEngine.mode === 'html') { htmlEnsure(name); updateAudioStatus(); return; }
+      if (!unlockAndEnsureAudioContext()) { switchToHtmlAudio(false); return; }
       const ctx = audioEngine.ctx;
       const ch = audioEngine.channels[name];
       if (!ch.gain) {
@@ -2781,6 +2976,7 @@
 
     function applyChannelGain(name) {
       const ch = audioEngine.channels[name];
+      if (audioEngine.mode === 'html') { htmlApplyVolume(name); return; }
       if (!ch.gain || !audioEngine.ctx) return;
       const target = audioEngine.isPlaying ? ch.volume * CHANNEL_TRIM[name] : 0;
       ch.gain.gain.setTargetAtTime(target, audioEngine.ctx.currentTime, 0.08);
@@ -2798,7 +2994,7 @@
     function handleSliderAudioChange(channelName, valPercent) {
       const num = Math.max(0, Math.min(100, Number(valPercent) || 0));
       if (num > 0) {
-        if (!unlockAndEnsureAudioContext()) { showToast('이 브라우저는 소리 재생을 지원하지 않습니다.', 'error'); return; }
+        if (audioEngine.mode !== 'html' && !unlockAndEnsureAudioContext()) { switchToHtmlAudio(false); }
         audioEngine.isPlaying = true;
         if (audioEngine.isMuted) setMuted(false);
         ensureChannelPlaying(channelName);
@@ -2820,7 +3016,7 @@
     }
 
     function toggleMasterAudioPlay() {
-      if (!unlockAndEnsureAudioContext()) { showToast('이 브라우저는 소리 재생을 지원하지 않습니다.', 'error'); return; }
+      if (audioEngine.mode !== 'html' && !unlockAndEnsureAudioContext()) { switchToHtmlAudio(true); return; }
       if (!audioEngine.isPlaying) {
         const hasAnyVolume = CHANNELS.some(k => audioEngine.channels[k].volume > 0);
         if (!hasAnyVolume) {
@@ -2832,9 +3028,10 @@
         startSilentKeeper();
         CHANNELS.forEach(k => { if (audioEngine.channels[k].volume > 0) ensureChannelPlaying(k); });
         setTimeout(() => {
-          if (audioEngine.ctx && audioEngine.ctx.state !== 'running') {
+          if (audioEngine.mode !== 'html' && audioEngine.ctx && audioEngine.ctx.state !== 'running') {
             audioEngine.ctx.resume().catch(() => {});
-            showToast('브라우저가 소리를 막고 있습니다. ‘사운드 켜기’를 한 번 더 눌러 주세요.', 'error');
+            audioEngine.needHtmlFallback = true; // 다음 터치 때 기본 재생 방식으로 자동 전환
+            showToast('이 기기가 소리를 막고 있어 기본 재생 방식으로 바꿉니다. 화면을 한 번만 눌러 주세요.', 'error');
           }
           updateAudioStatus();
         }, 1200);
@@ -2847,6 +3044,7 @@
 
     function setMuted(muted) {
       audioEngine.isMuted = muted;
+      CHANNELS.forEach(k => { const el = audioEngine.channels[k].el; if (el) el.muted = muted; });
       if (audioEngine.ctx) audioEngine.masterGain.gain.setTargetAtTime(muted ? 0 : MASTER_LEVEL, audioEngine.ctx.currentTime, 0.05);
     }
 
@@ -4308,6 +4506,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       bindEvents();
       renderSoundChannels();
+      updateAudioModeButton();
       restoreRememberedLogin();
       ensureFoodDB();
       refreshIcons();
