@@ -456,7 +456,7 @@
                   </div>
                   <div class="text-left">
                     <p class="text-sm font-semibold text-sage-900">식사 사진 첨부 (선택)</p>
-                    <p class="text-xs text-[#5A695D]">클릭하거나 드래그하세요. 같은 사진을 다시 올리면 지난번에 저장한 음식 구성이 그대로 불러와집니다.</p>
+                    <p class="text-xs text-[#5A695D]">클릭하거나 드래그하세요. 사진은 7일 뒤 자동 삭제되고, 어떤 음식이었는지는 계속 기록됩니다.</p>
                   </div>
                 </div>
 
@@ -466,7 +466,7 @@
                     <div id="meal-photo-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage-100 text-sage-800 text-xs font-semibold">
                       <i data-lucide="image" class="w-3.5 h-3.5"></i><span>사진 첨부됨</span>
                     </div>
-                    <p id="meal-photo-summary" class="text-xs text-[#5A695D] leading-relaxed">사진은 기록과 함께 작게 줄여 저장됩니다.</p>
+                    <p id="meal-photo-summary" class="text-xs text-[#5A695D] leading-relaxed">사진은 작게 줄여 저장되고 7일 뒤 자동 삭제됩니다. 음식 기록은 계속 남습니다.</p>
                     <button type="button" onclick="event.stopPropagation(); clearMealPhoto()" class="text-xs text-red-600 hover:underline font-medium">사진 지우기</button>
                   </div>
                 </div>
@@ -1063,7 +1063,9 @@
         [...a, ...b].forEach(x => {
           if (!x || !x.id || tomb.has(x.id)) return;
           const prev = m.get(x.id);
-          m.set(x.id, prev ? { ...prev, image: prev.image || x.image || null } : x);
+          if (!prev) { m.set(x.id, x); return; }
+          const removedAt = prev.photoRemovedAt || x.photoRemovedAt || null;
+          m.set(x.id, { ...prev, photoRemovedAt: removedAt, image: removedAt ? null : (prev.image || x.image || null) });
         });
         return Array.from(m.values());
       };
@@ -1467,6 +1469,7 @@
       document.getElementById('alarm-volume-slider').value = vol;
       updateAlarmVolume(vol);
 
+      purgeOldMealPhotos();
       resetMealForm();
       switchMainTab('timer');
       refreshAllUI();
@@ -1505,7 +1508,7 @@
       headerDateStr = today;
       const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
       document.getElementById('header-today-date').textContent = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 ${weekdays[now.getDay()]}요일`;
-      if (changedDay && currentUser) refreshAllUI(); // 자정이 지나면 '오늘' 집계를 새로 고침
+      if (changedDay && currentUser) { purgeOldMealPhotos(); refreshAllUI(); } // 자정이 지나면 '오늘' 집계를 새로 고치고 오래된 사진 정리
     }
 
     // -------------------------------------------------------------------------
@@ -2867,6 +2870,10 @@
               </span>
             </div>
             <p class="text-[11px] text-[#5A695D] tabular-nums">${esc(meal.time || '')} · ${fmtNum(meal.calories)} kcal (탄 ${fmtNum(meal.carb)}g / 단 ${fmtNum(meal.protein)}g / 지 ${fmtNum(meal.fat)}g)</p>
+            ${mealItemsText(meal) ? `<p class="text-[11px] text-sage-700">🍽 ${esc(mealItemsText(meal))}</p>` : ''}
+            ${meal.image && String(meal.image).startsWith('data:image/')
+              ? `<img src="${esc(meal.image)}" alt="" class="mt-1 w-20 h-20 rounded-lg object-cover border border-ivory-border" />`
+              : (meal.photoRemovedAt ? `<p class="text-[10px] text-[#5A695D]">📷 사진은 ${esc(meal.photoRemovedAt)}에 자동 삭제됨 (음식 기록은 보관)</p>` : '')}
           </div>`).join('');
       refreshIcons();
     }
@@ -3022,12 +3029,12 @@
 
     function exportDataCSV() {
       if (!currentUser) return;
-      const rows = [['구분', '날짜', '시간', '항목/음식명', '공부시간(분)', '칼로리(kcal)', '탄수화물(g)', '단백질(g)', '지방(g)', '컨디션']];
+      const rows = [['구분', '날짜', '시간', '항목/음식명', '공부시간(분)', '칼로리(kcal)', '탄수화물(g)', '단백질(g)', '지방(g)', '컨디션', '음식 구성']];
       currentUser.data.studyLogs.slice().sort((a, b) => (a.date + a.timestamp).localeCompare(b.date + b.timestamp)).forEach(s => {
         rows.push(['공부', s.date, s.timestamp || '', s.subject, Math.round(s.seconds / 60), '', '', '', '', '']);
       });
       currentUser.data.meals.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).forEach(m => {
-        rows.push(['식단', m.date, m.time || '', `[${m.type}] ${m.name}`, '', m.calories, m.carb, m.protein, m.fat, `${m.emoji} ${m.conditionLabel}`]);
+        rows.push(['식단', m.date, m.time || '', `[${m.type}] ${m.name}`, '', m.calories, m.carb, m.protein, m.fat, `${m.emoji} ${m.conditionLabel}`, mealItemsText(m)]);
       });
       const csv = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
       downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `사색과기록_${safeFileName(currentUser.id)}_${getTodayStr()}.csv`);
@@ -3062,6 +3069,34 @@
         showToast('백업을 불러왔습니다.');
       };
       reader.readAsText(file);
+    }
+
+    // 사진은 먹은 날로부터 7일이 지나면 자동 삭제 (어떤 음식이었는지는 기록에 그대로 남음)
+    const PHOTO_KEEP_DAYS = 7;
+    function mealItemsText(meal) {
+      return Array.isArray(meal.items) && meal.items.length
+        ? meal.items.map(it => `${String(it.n || '').replace(/_/g, ' ')} ${Number(it.g) || ''}g`).join(', ')
+        : '';
+    }
+
+    function purgeOldMealPhotos() {
+      if (!currentUser) return 0;
+      const now = new Date();
+      const cutoff = formatDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - PHOTO_KEEP_DAYS));
+      const today = getTodayStr();
+      let count = 0;
+      currentUser.data.meals.forEach(m => {
+        if (m.image && m.date < cutoff) {
+          m.image = null;
+          m.photoRemovedAt = today;
+          count++;
+        }
+      });
+      if (count) {
+        persistCurrentUser(false);
+        if (currentUser.cloudUid) scheduleCloudSave(); // 삭제 표시를 다른 기기에도 알림
+      }
+      return count;
     }
 
     function removeAllMealPhotos() {
