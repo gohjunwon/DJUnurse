@@ -390,6 +390,7 @@
                       </div>
                     </div>
                     <p id="sound-source-note" class="text-xs text-[#5A695D]">슬라이더를 움직이면 실제 녹음된 자연의 소리가 이어서 반복 재생됩니다.</p>
+                    <p id="audio-status" class="text-[11px] mt-1 text-[#5A695D]">소리 상태: 아직 켜지 않음</p>
                   </div>
                 </div>
 
@@ -2550,11 +2551,58 @@
       }
       if (ctx.state === 'running') audioUnlocked = true;
     }
-    ['pointerdown', 'touchend', 'click', 'keydown'].forEach(evt =>
+    // 아이폰·아이패드 사파리는 '손을 뗄 때(touchend)·클릭'에서만 소리를 켜 줌 (pointerdown은 인정되지 않음)
+    ['touchend', 'click', 'keydown'].forEach(evt =>
       document.addEventListener(evt, () => {
         if (!audioUnlocked || (audioEngine.ctx && audioEngine.ctx.state !== 'running')) unlockAudioOnGesture();
+        if (audioEngine.isPlaying) startSilentKeeper();
+        updateAudioStatus();
       }, { capture: true, passive: true })
     );
+
+    // 무음 모드(iOS 16 이하)에서도 소리가 나게: 소리 없는 오디오를 함께 틀어 두면 사파리가 '재생' 모드로 바뀜
+    let silentKeeper = null;
+    function makeSilentWavUrl() {
+      const sr = 8000, n = sr; // 1초, 8비트 무음
+      const buf = new ArrayBuffer(44 + n);
+      const v = new DataView(buf);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+      w(36, 'data'); v.setUint32(40, n, true);
+      for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+      return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    }
+    function startSilentKeeper() {
+      try {
+        if (!silentKeeper) {
+          silentKeeper = new Audio(makeSilentWavUrl());
+          silentKeeper.loop = true;
+          silentKeeper.setAttribute('playsinline', '');
+          silentKeeper.preload = 'auto';
+        }
+        if (silentKeeper.paused) { const p = silentKeeper.play(); if (p && p.catch) p.catch(() => {}); }
+      } catch (e) { /* 지원하지 않으면 무시 */ }
+    }
+    function stopSilentKeeper() {
+      try { if (silentKeeper && !silentKeeper.paused) silentKeeper.pause(); } catch (e) { /* ignore */ }
+    }
+
+    // 소리 상태를 화면에 보여 줌 (소리가 안 날 때 원인을 알기 쉽게)
+    function updateAudioStatus() {
+      const el = document.getElementById('audio-status');
+      if (!el) return;
+      const ctx = audioEngine.ctx;
+      const active = CHANNELS.filter(k => audioEngine.channels[k].started);
+      let msg;
+      if (!ctx) msg = '소리 상태: 아직 켜지 않음';
+      else if (ctx.state === 'running') msg = active.length ? `소리 상태: 재생 중 (${active.length}개) ✓` : '소리 상태: 준비됨 ✓';
+      else msg = '소리 상태: 막혀 있음 — 화면을 한 번 눌러 주세요';
+      if (audioEngine.lastError) msg += ` · 오류: ${audioEngine.lastError}`;
+      el.textContent = msg;
+      el.className = `text-[11px] mt-1 ${ctx && ctx.state !== 'running' ? 'text-red-600 font-semibold' : 'text-[#5A695D]'}`;
+    }
 
     function unlockAndEnsureAudioContext() {
       if (!audioEngine.ctx) {
@@ -2578,6 +2626,7 @@
         out.connect(ctx.destination);
         audioEngine.ctx = ctx;
         audioEngine.masterGain = master;
+        ctx.onstatechange = () => updateAudioStatus();
       }
       // 'interrupted'는 아이폰에서 전화·화면 잠금 뒤에 생기는 상태
       if (audioEngine.ctx.state === 'suspended' || audioEngine.ctx.state === 'interrupted') {
@@ -2653,17 +2702,16 @@
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const g = ctx.createGain();
-      const steps = 64;
-      const fadeIn = new Float32Array(steps);
-      const fadeOut = new Float32Array(steps);
-      for (let i = 0; i < steps; i++) {
-        const x = i / (steps - 1);
-        fadeIn[i] = Math.sin(x * Math.PI / 2);
-        fadeOut[i] = Math.cos(x * Math.PI / 2);
+      // 사파리(아이폰·아이패드)에서도 확실히 되는 방식으로 앞뒤를 부드럽게 겹침
+      try {
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(1, t + xf);
+        g.gain.setValueAtTime(1, t + dur - xf);
+        g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      } catch (e) {
+        g.gain.value = 1; // 자동 조절이 안 되는 브라우저라도 소리는 나게
+        audioEngine.lastError = 'fade: ' + (e && e.message);
       }
-      g.gain.value = 0;
-      g.gain.setValueCurveAtTime(fadeIn, t, xf);
-      g.gain.setValueCurveAtTime(fadeOut, t + dur - xf, xf);
       src.connect(g);
       g.connect(ch.gain);
       src.start(t);
@@ -2690,7 +2738,9 @@
       ch.loading = null;
       if (!CHANNELS.some(k => audioEngine.channels[k].started)) {
         try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* ignore */ } // 다른 앱 음악을 막지 않게
+        stopSilentKeeper();
       }
+      updateAudioStatus();
     }
 
     function scheduleStopIfIdle(name) {
@@ -2713,14 +2763,20 @@
       clearTimeout(ch.idleTimer);
       if (ch.started) return;
       ch.started = true;
+      startSilentKeeper();
       setPlaybackAudioSession(); // 아이폰: 실제로 소리를 켤 때만 '재생' 모드 (무음 스위치와 상관없이 들리게)
       const gen = ch.gen;
       loadChannelBuffer(name).then(() => {
         if (!ch.started || ch.gen !== gen) return; // 그사이 꺼졌으면 시작하지 않음
-        scheduleLoopSegment(name, ctx.currentTime + 0.05);
+        try {
+          scheduleLoopSegment(name, ctx.currentTime + 0.05);
+        } catch (e) {
+          audioEngine.lastError = (e && (e.name + ' ' + e.message)) || 'start';
+        }
         applyChannelGain(name);
         updateSoundSourceNote();
-      });
+        updateAudioStatus();
+      }).catch(e => { audioEngine.lastError = 'load: ' + (e && e.message); updateAudioStatus(); });
     }
 
     function applyChannelGain(name) {
@@ -2773,7 +2829,15 @@
         }
         audioEngine.isPlaying = true;
         if (audioEngine.isMuted) setMuted(false);
+        startSilentKeeper();
         CHANNELS.forEach(k => { if (audioEngine.channels[k].volume > 0) ensureChannelPlaying(k); });
+        setTimeout(() => {
+          if (audioEngine.ctx && audioEngine.ctx.state !== 'running') {
+            audioEngine.ctx.resume().catch(() => {});
+            showToast('브라우저가 소리를 막고 있습니다. ‘사운드 켜기’를 한 번 더 눌러 주세요.', 'error');
+          }
+          updateAudioStatus();
+        }, 1200);
       } else {
         audioEngine.isPlaying = false;
       }
