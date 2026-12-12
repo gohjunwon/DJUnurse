@@ -223,6 +223,10 @@
         <div class="flex items-center gap-2">
           <button type="button" id="sync-badge" onclick="pullFromCloud(true)" title="지금 동기화" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition"></button>
           <span id="header-user-badge" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-sage-100 text-sage-800 border border-sage-200/70 max-w-[160px] truncate">사용자</span>
+          <button type="button" onclick="openFeedbackModal()" title="불편사항 보내기" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory-bg hover:bg-sage-100 text-sage-800 border border-ivory-border text-xs font-semibold transition">
+            <i data-lucide="message-square-warning" class="w-3.5 h-3.5 text-sage-600"></i>
+            <span class="hidden xl:inline">불편사항</span>
+          </button>
           <button type="button" onclick="openSettingsModal()" title="목표 설정 및 백업" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory-bg hover:bg-sage-100 text-sage-800 border border-ivory-border text-xs font-semibold transition">
             <i data-lucide="cloud-download" class="w-3.5 h-3.5 text-sage-600"></i>
             <span class="hidden xl:inline">목표 · 백업</span>
@@ -737,6 +741,19 @@
           <tbody id="admin-user-rows"></tbody>
         </table></div>
       </div>
+      <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
+        <div class="flex flex-wrap items-end justify-between gap-2 mb-4">
+          <div>
+            <h2 class="font-bold text-base text-sage-900">불편사항 · 건의 <span id="admin-feedback-badge" class="ml-1 px-2 py-0.5 rounded-full bg-red-500 text-white text-[11px] align-middle hidden"></span></h2>
+            <p class="text-xs text-[#5A695D]">사용자들이 보낸 내용입니다(최근 3개월). ‘확인 완료’를 누르면 처리한 것으로 표시됩니다.</p>
+          </div>
+          <div class="flex items-center gap-1 bg-ivory-bg p-1 rounded-xl border border-ivory-border text-xs">
+            <button type="button" data-fb="open" onclick="setAdminFeedbackFilter('open')" class="admin-fb-filter px-3 py-1 rounded-lg font-semibold">미확인</button>
+            <button type="button" data-fb="all" onclick="setAdminFeedbackFilter('all')" class="admin-fb-filter px-3 py-1 rounded-lg font-semibold">전체</button>
+          </div>
+        </div>
+        <div id="admin-feedback-list" class="space-y-2 text-xs max-h-[480px] overflow-y-auto"></div>
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="bg-ivory-card rounded-3xl border border-ivory-border p-6 shadow-sm">
           <h2 id="admin-detail-title" class="font-bold text-base text-sage-900 mb-3">사용자 상세</h2>
@@ -797,6 +814,41 @@
     </div>
 
     <div class="text-center text-xs opacity-60">타이머가 끝나면 나만 들리는 작은 싱잉볼 알람이 울립니다.</div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3-1. FEEDBACK MODAL (불편사항 보내기)                                  -->
+  <!-- ===================================================================== -->
+  <div id="feedback-modal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeFeedbackModal()">
+    <div class="bg-ivory-card rounded-3xl border border-ivory-border max-w-lg w-full p-7 shadow-2xl animate-fade-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-ivory-border">
+        <h3 class="font-bold text-lg text-sage-900">불편사항 · 건의 보내기</h3>
+        <button type="button" onclick="closeFeedbackModal()" aria-label="닫기" class="p-1.5 rounded-xl hover:bg-ivory-bg text-[#5A695D]"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="feedback-form" onsubmit="submitFeedback(event)" class="mt-5 space-y-4">
+        <div>
+          <label for="feedback-category" class="block text-xs font-semibold text-sage-700 mb-1">종류</label>
+          <select id="feedback-category" class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:border-sage-500">
+            <option value="오류">🐞 오류 (작동이 안 돼요)</option>
+            <option value="불편">😣 불편 (쓰기 불편해요)</option>
+            <option value="제안">💡 제안 (이런 기능이 있으면 좋겠어요)</option>
+            <option value="기타">💬 기타</option>
+          </select>
+        </div>
+        <div>
+          <label for="feedback-text" class="block text-xs font-semibold text-sage-700 mb-1">내용 <span id="feedback-count" class="font-normal text-[#5A695D]">0 / 1000</span></label>
+          <textarea id="feedback-text" required maxlength="1000" rows="6" placeholder="어떤 화면에서 무엇을 했을 때 어떤 문제가 있었는지 적어 주시면 고치는 데 큰 도움이 됩니다."
+            oninput="document.getElementById('feedback-count').textContent = this.value.length + ' / 1000'"
+            class="w-full bg-ivory-bg border border-ivory-border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sage-500 focus:bg-white resize-y"></textarea>
+        </div>
+        <p id="feedback-note" class="text-[11px] text-[#5A695D]">보낸 내용은 관리자만 볼 수 있으며, 3개월 뒤 자동으로 지워집니다. 사용 기기(예: iPhone · Safari)가 함께 전달됩니다.</p>
+        <button type="submit" class="w-full py-3 bg-sage-500 hover:bg-sage-600 text-white font-semibold rounded-xl text-sm shadow-sm transition">보내기</button>
+      </form>
+      <div class="mt-6 pt-5 border-t border-ivory-border">
+        <span class="block text-xs font-bold text-sage-800 mb-2">내가 보낸 내용</span>
+        <div id="feedback-my-list" class="space-y-2 text-xs"></div>
+      </div>
+    </div>
   </div>
 
   <!-- ===================================================================== -->
@@ -1484,7 +1536,7 @@
     // -------------------------------------------------------------------------
     const ADMIN_ID = '20261338';
     const ADMIN_KEEP_DAYS = 90; // 관리자 화면·로그인 기록은 최근 3개월만 보관
-    let adminState = { docs: [], range: 30, chart: null, rows: [] };
+    let adminState = { docs: [], range: 30, chart: null, rows: [], feedback: [], resolved: new Set(), fbFilter: 'open' };
 
     function deviceLabel() {
       const ua = navigator.userAgent || '';
@@ -1541,7 +1593,8 @@
     async function handleAdminLogout() {
       const api = cloudApi();
       if (api && api.current()) { try { await api.signOut(); } catch (e) { /* ignore */ } }
-      adminState = { docs: [], range: 30, chart: adminState.chart, rows: [] };
+      adminState = { docs: [], range: 30, chart: adminState.chart, rows: [], feedback: [], resolved: new Set(), fbFilter: 'open' };
+      document.getElementById('admin-feedback-list').innerHTML = '';
       if (adminState.chart) { adminState.chart.destroy(); adminState.chart = null; }
       document.getElementById('admin-user-rows').innerHTML = '';
       document.getElementById('admin-user-detail').textContent = '위 목록에서 사용자를 고르세요.';
@@ -1566,6 +1619,16 @@
         const raw = await api.listAll();
         const cutoffStr = formatDateStr(new Date(Date.now() - ADMIN_KEEP_DAYS * 86400000));
         const cutoffMs = Date.now() - ADMIN_KEEP_DAYS * 86400000;
+        const me = cloudApi().current();
+        const adminDoc = raw.find(d => me && d.uid === me.uid) || {};
+        adminState.resolved = new Set(Array.isArray(adminDoc.resolvedFeedback) ? adminDoc.resolvedFeedback : []);
+        adminState.feedback = [];
+        raw.filter(d => (d.id || (d.meta && d.meta.id)) !== ADMIN_ID).forEach(d => {
+          (Array.isArray(d.feedback) ? d.feedback : []).forEach(f => {
+            if (f && f.id && f.at >= cutoffMs) adminState.feedback.push({ ...f, userId: d.id || (d.meta && d.meta.id) || '(알 수 없음)' });
+          });
+        });
+        adminState.feedback.sort((a, b) => b.at - a.at);
         adminState.docs = raw.filter(d => (d.id || (d.meta && d.meta.id)) !== ADMIN_ID).map(d => {
           let data = {};
           try { data = d.payload ? JSON.parse(d.payload) : {}; } catch (e) { data = {}; }
@@ -1704,7 +1767,122 @@
             <tr class="border-b border-ivory-border/70"><td class="py-1.5 pr-3 tabular-nums text-[#5A695D]">${fmtDateTime(l.at)}</td><td class="py-1.5 pr-3 font-semibold text-sage-900">${esc(l.id)}</td><td class="py-1.5">${esc(l.device || '-')}</td></tr>`).join('')}</tbody></table>`
         : `<p class="text-[#5A695D]">최근 3개월 로그인 기록이 없습니다.</p>`;
       renderAdminChart();
+      renderAdminFeedback();
       refreshIcons();
+    }
+
+    function setAdminFeedbackFilter(f) {
+      adminState.fbFilter = f;
+      renderAdminFeedback();
+    }
+
+    function renderAdminFeedback() {
+      document.querySelectorAll('.admin-fb-filter').forEach(b => {
+        b.className = `admin-fb-filter px-3 py-1 rounded-lg font-semibold ${b.dataset.fb === adminState.fbFilter ? 'bg-white text-sage-900 shadow-sm' : 'text-[#5A695D]'}`;
+      });
+      const all = adminState.feedback || [];
+      const openCount = all.filter(f => !adminState.resolved.has(f.id)).length;
+      const badge = document.getElementById('admin-feedback-badge');
+      badge.textContent = `미확인 ${openCount}`;
+      badge.classList.toggle('hidden', openCount === 0);
+      const list = adminState.fbFilter === 'open' ? all.filter(f => !adminState.resolved.has(f.id)) : all;
+      const icon = { 오류: '🐞', 불편: '😣', 제안: '💡', 기타: '💬' };
+      document.getElementById('admin-feedback-list').innerHTML = list.length
+        ? list.map(f => {
+            const done = adminState.resolved.has(f.id);
+            return `<div class="p-3 rounded-2xl border ${done ? 'bg-ivory-bg border-ivory-border opacity-70' : 'bg-white border-sage-200'}">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-sage-900">${icon[f.category] || '💬'} ${esc(f.category || '기타')} · ${esc(f.userId)}</span>
+                <span class="flex items-center gap-2">
+                  <span class="text-[#5A695D] tabular-nums">${fmtDateTime(f.at)} · ${esc(f.device || '')}</span>
+                  <button type="button" onclick="toggleFeedbackResolved('${esc(f.id)}')" class="px-2 py-1 rounded-lg text-[11px] font-semibold ${done ? 'bg-ivory-bg border border-ivory-border text-[#5A695D]' : 'bg-sage-500 text-white hover:bg-sage-600'}">${done ? '확인 취소' : '확인 완료'}</button>
+                </span>
+              </div>
+              <p class="mt-1.5 text-sage-900 whitespace-pre-wrap break-words">${esc(f.text)}</p>
+            </div>`;
+          }).join('')
+        : `<p class="text-[#5A695D] py-4 text-center bg-ivory-bg rounded-2xl">${adminState.fbFilter === 'open' ? '확인하지 않은 불편사항이 없습니다.' : '최근 3개월 동안 들어온 불편사항이 없습니다.'}</p>`;
+    }
+
+    async function toggleFeedbackResolved(fid) {
+      const api = cloudApi();
+      const me = api && api.current();
+      if (!me) return;
+      if (adminState.resolved.has(fid)) adminState.resolved.delete(fid); else adminState.resolved.add(fid);
+      renderAdminFeedback();
+      const validIds = new Set((adminState.feedback || []).map(f => f.id));
+      try {
+        await api.save(me.uid, { id: ADMIN_ID, resolvedFeedback: Array.from(adminState.resolved).filter(x => validIds.has(x)) });
+      } catch (e) {
+        showToast('확인 표시를 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+      }
+    }
+
+    // ---- 사용자: 불편사항 보내기 ----
+    let myFeedbackCache = [];
+    function feedbackAvailable() { return isCloudSession(); }
+
+    async function openFeedbackModal() {
+      if (!currentUser) return;
+      const note = document.getElementById('feedback-note');
+      const form = document.getElementById('feedback-form');
+      const btn = form.querySelector('button[type=submit]');
+      const ok = feedbackAvailable();
+      btn.disabled = !ok;
+      btn.classList.toggle('opacity-50', !ok);
+      note.textContent = ok
+        ? '보낸 내용은 관리자만 볼 수 있으며, 3개월 뒤 자동으로 지워집니다. 사용 기기(예: iPhone · Safari)가 함께 전달됩니다.'
+        : (currentUser.localOnly ? '샘플 계정에서는 보낼 수 없습니다. 회원가입 후 로그인해서 보내 주세요.' : '인터넷에 연결된 상태로 로그인해야 보낼 수 있습니다. 로그아웃 후 다시 로그인해 주세요.');
+      note.className = ok ? 'text-[11px] text-[#5A695D]' : 'text-[11px] text-red-600 font-semibold';
+      document.getElementById('feedback-modal').classList.remove('hidden');
+      refreshIcons();
+      renderMyFeedback();
+      if (ok) {
+        try {
+          const doc = await cloudApi().load(currentUser.cloudUid);
+          myFeedbackCache = (doc && Array.isArray(doc.feedback)) ? doc.feedback : [];
+          renderMyFeedback();
+        } catch (e) { /* 목록은 못 불러와도 보내기는 가능 */ }
+      }
+    }
+
+    function closeFeedbackModal() {
+      document.getElementById('feedback-modal').classList.add('hidden');
+    }
+
+    function renderMyFeedback() {
+      const el = document.getElementById('feedback-my-list');
+      const list = myFeedbackCache.slice().sort((a, b) => b.at - a.at);
+      el.innerHTML = list.length
+        ? list.map(f => `<div class="p-2.5 rounded-xl bg-ivory-bg border border-ivory-border"><div class="text-[#5A695D] tabular-nums">${fmtDateTime(f.at)} · ${esc(f.category)}</div><p class="mt-1 text-sage-900 whitespace-pre-wrap break-words">${esc(f.text)}</p></div>`).join('')
+        : `<p class="text-[#5A695D]">아직 보낸 내용이 없습니다.</p>`;
+    }
+
+    async function submitFeedback(e) {
+      e.preventDefault();
+      if (!feedbackAvailable()) { showToast('로그인 상태(인터넷 연결)에서만 보낼 수 있습니다.', 'error'); return; }
+      const form = document.getElementById('feedback-form');
+      const text = document.getElementById('feedback-text').value.trim();
+      const category = document.getElementById('feedback-category').value;
+      if (text.length < 2) { showToast('내용을 적어 주세요.', 'error'); return; }
+      setFormBusy(form, true, '보내는 중…');
+      try {
+        const api = cloudApi();
+        const doc = await api.load(currentUser.cloudUid);
+        const cutoff = Date.now() - ADMIN_KEEP_DAYS * 86400000;
+        const list = ((doc && Array.isArray(doc.feedback)) ? doc.feedback : []).filter(f => f && f.at >= cutoff);
+        list.push({ id: `fb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), category, text: text.slice(0, 1000), device: deviceLabel() });
+        await api.save(currentUser.cloudUid, { id: currentUser.id, feedback: list.slice(-50) });
+        myFeedbackCache = list.slice(-50);
+        document.getElementById('feedback-text').value = '';
+        document.getElementById('feedback-count').textContent = '0 / 1000';
+        renderMyFeedback();
+        showToast('보내 주셔서 감사합니다. 관리자에게 전달되었습니다.');
+      } catch (err) {
+        showToast('보내지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.', 'error');
+      } finally {
+        setFormBusy(form, false);
+      }
     }
 
     function showAdminUserDetail(idx) {
@@ -1815,6 +1993,8 @@
       stopAllAmbientSounds();
       closeZenFocusOverlay();
       closeSettingsModal();
+      closeFeedbackModal();
+      myFeedbackCache = [];
       safeRemoveItem(STORAGE_SESSION_KEY);
       currentUser = null;
       document.getElementById('app-shell').classList.add('hidden');
@@ -2552,6 +2732,7 @@
       if (e.key === 'Escape') {
         closeZenFocusOverlay();
         closeSettingsModal();
+        closeFeedbackModal();
         hideFoodResults();
         return;
       }
@@ -2563,6 +2744,7 @@
         (tag === 'input' && !nonTextInputs.includes((el.type || '').toLowerCase()));
       if (isTyping) return;
       if (!document.getElementById('settings-modal').classList.contains('hidden')) return;
+      if (!document.getElementById('feedback-modal').classList.contains('hidden')) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
